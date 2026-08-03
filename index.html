@@ -1,0 +1,1775 @@
+<title>LDN CTR &#x2014; Plan Position Indicator</title>
+
+<style>
+/* LDN CTR \2014  plan position indicator
+   Phosphor-green CRT scope. No dependencies, no build step. */
+
+:root {
+  --phos:        #40f39a;
+  --phos-dim:    #1e8f5c;
+  --phos-faint:  #0f4a31;
+  --amber:       #ffb648;
+  --red:         #ff5f56;
+  --bg:          #04100b;
+  --bg-panel:    #061a12;
+  --bg-sunk:     #030d09;
+  --line:        #103d2a;
+  --line-soft:   #0a2a1d;
+  --type: ui-monospace, "SF Mono", "JetBrains Mono", "Roboto Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--phos);
+  font: 400 13px/1.45 var(--type);
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Screen shell -------------------------------------------------------- */
+
+.crt {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  background:
+    radial-gradient(ellipse at 50% 42%, #0a2117 0%, var(--bg) 62%, #010604 100%);
+}
+
+/* Scanlines + vignette, purely decorative. */
+.crt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.22) 0px,
+      rgba(0, 0, 0, 0.22) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.55) 100%);
+  mix-blend-mode: multiply;
+}
+
+/* Bars ---------------------------------------------------------------- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #071b13, #04110c);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.bar--bottom {
+  border-bottom: 0;
+  border-top: 1px solid var(--line);
+  color: var(--phos-dim);
+}
+
+.ident {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ident__mark {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--phos);
+  box-shadow: 0 0 10px var(--phos);
+  animation: pulse 4s ease-in-out infinite;
+  align-self: center;
+  flex: none;
+}
+
+@keyframes pulse { 50% { opacity: 0.25; } }
+
+.ident__name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-shadow: 0 0 12px rgba(64, 243, 154, 0.5);
+}
+
+.ident__sub {
+  color: var(--phos-dim);
+  letter-spacing: 0.18em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.readouts {
+  display: flex;
+  gap: 22px;
+  flex: none;
+}
+
+.readout { display: flex; gap: 7px; align-items: baseline; }
+.readout__k { color: var(--phos-faint); }
+.readout__v { color: var(--phos); font-weight: 700; }
+
+#stat-feed[data-state="live"]  { color: var(--phos); }
+#stat-feed[data-state="sim"]   { color: var(--amber); }
+#stat-feed[data-state="error"] { color: var(--red); }
+#stat-feed[data-state="init"]  { color: var(--phos-dim); }
+
+.hint { color: var(--phos-faint); font-size: 10.5px; }
+.hint b { color: var(--phos-dim); font-weight: 700; }
+.hint--right { text-align: right; }
+
+/* Deck ---------------------------------------------------------------- */
+
+.deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  min-height: 0;
+}
+
+/* Scope --------------------------------------------------------------- */
+
+.scope {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px;
+}
+
+.scope__frame {
+  position: relative;
+  aspect-ratio: 1;
+  width: min(100%, calc(100vh - 130px));
+  max-height: 100%;
+}
+
+#scope {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.scope__corner {
+  position: absolute;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--phos-faint);
+  letter-spacing: 0.12em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.scope__corner--tl { top: 2px; left: 4px; }
+.scope__corner--tr { top: 2px; right: 4px; text-align: right; }
+.scope__corner--bl { bottom: 2px; left: 4px; }
+.scope__corner--br { bottom: 2px; right: 4px; text-align: right; }
+
+.scope__alert {
+  position: absolute;
+  left: 50%;
+  bottom: 13%;
+  transform: translateX(-50%);
+  max-width: 82%;
+  padding: 7px 14px;
+  border: 1px solid var(--amber);
+  background: rgba(20, 12, 0, 0.9);
+  color: var(--amber);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.scope__alert[hidden] { display: none; }
+
+/* Panel --------------------------------------------------------------- */
+
+.panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border-left: 1px solid var(--line);
+  background: var(--bg-panel);
+  min-height: 0;
+}
+
+.block {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  min-height: 0;
+}
+
+.block:last-child { border-bottom: 0; }
+
+.block--grow {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.block__h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 9px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--phos-dim);
+}
+
+.block__note {
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: var(--phos-faint);
+}
+
+/* Selected contact ---------------------------------------------------- */
+
+.detail__none {
+  margin: 0;
+  padding: 14px 0 16px;
+  color: var(--phos-faint);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.detail__none span { color: var(--line); }
+
+.detail__call {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 14px rgba(64, 243, 154, 0.45);
+}
+
+.detail__icao {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--phos-faint);
+  letter-spacing: 0.12em;
+}
+
+.detail__origin {
+  margin: 1px 0 10px;
+  font-size: 10.5px;
+  color: var(--phos-dim);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--line-soft);
+  border: 1px solid var(--line-soft);
+}
+
+.cell {
+  padding: 6px 8px 7px;
+  background: var(--bg-sunk);
+}
+
+.cell__k {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--phos-faint);
+  text-transform: uppercase;
+}
+
+.cell__v {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--phos);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cell__v small {
+  font-size: 9px;
+  font-weight: 400;
+  color: var(--phos-dim);
+  letter-spacing: 0.1em;
+}
+
+.cell__v.is-climb { color: var(--phos); }
+.cell__v.is-descend { color: var(--amber); }
+
+/* Track table --------------------------------------------------------- */
+
+.table {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.table::-webkit-scrollbar { width: 8px; }
+.table::-webkit-scrollbar-thumb { background: var(--line); }
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-bottom: 1px solid var(--line-soft);
+  background: none;
+  color: var(--phos-dim);
+  font: inherit;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover { background: #0a2418; color: var(--phos); }
+
+.row.is-sel {
+  border-color: var(--phos);
+  background: #0c2b1d;
+  color: var(--phos);
+}
+
+.row.is-stale { color: #7a5a1e; }
+.row.is-stale .row__call { color: var(--amber); opacity: 0.75; }
+
+.row__call {
+  color: var(--phos);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row__alt { font-variant-numeric: tabular-nums; }
+.row__rng { font-variant-numeric: tabular-nums; color: var(--phos-faint); }
+.row.is-sel .row__rng { color: var(--phos-dim); }
+
+.table__empty {
+  padding: 18px 4px;
+  color: var(--phos-faint);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+/* Controls ------------------------------------------------------------ */
+
+.controls { display: grid; gap: 7px; }
+
+.ctl {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.ctl__k {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--phos-faint);
+}
+
+select {
+  appearance: none;
+  width: 100%;
+  padding: 5px 24px 5px 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-sunk)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%231e8f5c'/%3E%3C/svg%3E")
+    no-repeat right 8px center / 8px;
+  color: var(--phos);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+select:focus-visible,
+.tog:focus-visible,
+.row:focus-visible {
+  outline: 1px solid var(--phos);
+  outline-offset: 1px;
+}
+
+.toggles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.tog {
+  padding: 6px 2px;
+  border: 1px solid var(--line);
+  background: var(--bg-sunk);
+  color: var(--phos-faint);
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tog:hover { border-color: var(--phos-dim); color: var(--phos-dim); }
+
+.tog.is-on {
+  border-color: var(--phos-dim);
+  background: #0c2b1d;
+  color: var(--phos);
+}
+
+/* Responsive ---------------------------------------------------------- */
+
+@media (max-width: 940px) {
+  body { overflow: auto; }
+  .crt { height: auto; min-height: 100%; }
+  .deck { grid-template-columns: minmax(0, 1fr); }
+  .scope__frame { width: min(100%, 78vh); }
+  .panel { border-left: 0; border-top: 1px solid var(--line); }
+  .block--grow { grid-template-rows: auto; }
+  .table { max-height: 260px; }
+  .readouts { gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
+}
+
+@media (max-width: 620px) {
+  .ident__sub { display: none; }
+  .readout:nth-child(3) { display: none; }
+  .toggles { grid-template-columns: repeat(2, 1fr); }
+  /* Keyboard shortcuts are noise on a touch screen. */
+  .bar--bottom .hint:first-child { display: none; }
+  .hint--right { text-align: left; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ident__mark { animation: none; }
+}
+</style>
+
+<div class="crt">
+<header class="bar bar--top">
+  <div class="ident">
+    <span class="ident__mark" aria-hidden="true"></span>
+    <span class="ident__name">LDN CTR</span>
+    <span class="ident__sub">PLAN POSITION INDICATOR</span>
+  </div>
+  <div class="readouts">
+    <div class="readout"><span class="readout__k">UTC</span><span class="readout__v" id="clock">--:--:--</span></div>
+    <div class="readout"><span class="readout__k">CONTACTS</span><span class="readout__v" id="stat-contacts">0</span></div>
+    <div class="readout"><span class="readout__k">RANGE</span><span class="readout__v" id="stat-range">20 KM</span></div>
+    <div class="readout"><span class="readout__k">FEED</span><span class="readout__v" id="stat-feed" data-state="init">INIT</span></div>
+  </div>
+</header>
+
+<main class="deck">
+
+  <section class="scope" aria-label="Radar scope">
+    <div class="scope__frame">
+      <canvas id="scope" role="img" aria-label="Plan position indicator showing aircraft around central London"></canvas>
+      <div class="scope__corner scope__corner--tl">LAT 51.5074N<br>LON 000.1278W</div>
+      <div class="scope__corner scope__corner--tr" id="sweep-readout">BRG 000</div>
+      <div class="scope__corner scope__corner--bl" id="source-readout">STANDBY</div>
+      <div class="scope__corner scope__corner--br">MODE&nbsp;S / ADS&#8209;B</div>
+      <div class="scope__alert" id="alert" hidden></div>
+    </div>
+  </section>
+
+  <aside class="panel">
+
+    <section class="block" aria-live="polite">
+      <h2 class="block__h">Selected contact</h2>
+      <div class="detail detail--empty" id="detail">
+        <p class="detail__none">No contact selected.<br><span>Click a blip or a track below.</span></p>
+      </div>
+    </section>
+
+    <section class="block block--grow">
+      <h2 class="block__h">
+        Track table
+        <span class="block__note" id="table-note">by range</span>
+      </h2>
+      <div class="table" id="table" role="list"></div>
+    </section>
+
+    <section class="block">
+      <h2 class="block__h">Scope control</h2>
+      <div class="controls">
+        <label class="ctl">
+          <span class="ctl__k">Range</span>
+          <select id="ctl-range">
+            <option value="5">5 km</option>
+            <option value="10">10 km</option>
+            <option value="20" selected>20 km</option>
+            <option value="40">40 km</option>
+          </select>
+        </label>
+        <label class="ctl">
+          <span class="ctl__k">Altitude</span>
+          <select id="ctl-alt">
+            <option value="all" selected>All levels</option>
+            <option value="low">Below FL050</option>
+            <option value="mid">FL050 &#x2013; FL200</option>
+            <option value="high">Above FL200</option>
+          </select>
+        </label>
+        <label class="ctl">
+          <span class="ctl__k">Labels</span>
+          <select id="ctl-labels">
+            <option value="full" selected>Full block</option>
+            <option value="call">Callsign only</option>
+            <option value="sel">Selected only</option>
+          </select>
+        </label>
+        <label class="ctl">
+          <span class="ctl__k">Sweep</span>
+          <select id="ctl-sweep">
+            <option value="6000">10 rpm</option>
+            <option value="4000" selected>15 rpm</option>
+            <option value="2500">24 rpm</option>
+            <option value="0">Off</option>
+          </select>
+        </label>
+        <div class="toggles">
+          <button type="button" class="tog is-on" id="ctl-ground" aria-pressed="true">Ground</button>
+          <button type="button" class="tog is-on" id="ctl-trails" aria-pressed="true">Trails</button>
+          <button type="button" class="tog is-on" id="ctl-map" aria-pressed="true">Map</button>
+          <button type="button" class="tog" id="ctl-audio" aria-pressed="false">Audio</button>
+        </div>
+      </div>
+    </section>
+
+  </aside>
+</main>
+
+<footer class="bar bar--bottom">
+  <span class="hint"><b>R</b> range &#x00B7; <b>L</b> labels &#x00B7; <b>T</b> trails &#x00B7; <b>A</b> audio &#x00B7; <b>Esc</b> deselect</span>
+  <span class="hint hint--right" id="feed-detail">Waiting for first sweep&#x2026;</span>
+</footer>
+</div>
+
+<script>
+/* LDN CTR \u2014 plan position indicator
+ *
+ * Draws live ADS-B traffic around central London on a classic PPI scope:
+ * range rings, a rotating sweep, and blips that flare as the sweep paints
+ * them and decay in between.
+ *
+ * Position fixes arrive every ~15 s. Between fixes each contact is advanced
+ * by dead reckoning from its own groundspeed and track, so the picture moves
+ * continuously instead of teleporting once a poll.
+ */
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- config
+
+  var CONFIG = {
+    // Charing Cross: the point all London distances are measured from.
+    center: { lat: 51.5074, lon: -0.1278 },
+    ranges: [5, 10, 20, 40],          // km, selectable
+    simFixMs: 4000,                   // simulated fix interval
+    staleMs: 30000,                   // contact greys out
+    dropMs: 90000,                    // contact removed
+    trailPoints: 22,
+    trailMs: 3500,
+    paintDecay: 0.55,                 // phosphor persistence per second
+    sourceStrikes: 3                  // failures before falling back
+  };
+
+  var KM_PER_DEG_LAT = 111.32;
+  var KM_PER_DEG_LON = 111.32 * Math.cos(CONFIG.center.lat * Math.PI / 180);
+  var M_TO_FT = 3.28084;
+  var MS_TO_KT = 1.94384;
+  var MS_TO_FPM = 196.85;
+
+  // ------------------------------------------------------------- map layer
+
+  // A stylised Thames centreline through Greater London, west to east.
+  // Decorative: enough to orient the eye, not a survey.
+  var THAMES = [
+    [51.4557, -0.3080], [51.4720, -0.3020], [51.4840, -0.2870], [51.4880, -0.2620],
+    [51.4890, -0.2400], [51.4870, -0.2240], [51.4700, -0.2160], [51.4640, -0.2010],
+    [51.4670, -0.1880], [51.4760, -0.1780], [51.4840, -0.1720], [51.4870, -0.1520],
+    [51.4850, -0.1360], [51.4930, -0.1240], [51.5010, -0.1220], [51.5070, -0.1180],
+    [51.5090, -0.1080], [51.5085, -0.0980], [51.5060, -0.0860], [51.5050, -0.0754],
+    [51.5070, -0.0640], [51.5090, -0.0480], [51.5085, -0.0370], [51.5060, -0.0250],
+    [51.4990, -0.0130], [51.4880, -0.0090], [51.4830, -0.0030], [51.4870,  0.0060],
+    [51.4980,  0.0100], [51.5060,  0.0060], [51.5090,  0.0180], [51.5060,  0.0330],
+    [51.5010,  0.0430]
+  ];
+
+  var LANDMARKS = [
+    { n: 'EGLL',  lat: 51.4700, lon: -0.4543, t: 'apt' },
+    { n: 'EGLC',  lat: 51.5053, lon:  0.0553, t: 'apt' },
+    { n: 'EGWU',  lat: 51.5530, lon: -0.4184, t: 'apt' },
+    { n: 'EGKB',  lat: 51.3308, lon:  0.0325, t: 'apt' },
+    { n: 'EGKK',  lat: 51.1537, lon: -0.1821, t: 'apt' },
+    { n: 'CTR',   lat: 51.5074, lon: -0.1278, t: 'org' },
+    { n: 'CANARY WHARF', lat: 51.5054, lon: -0.0235, t: 'poi' },
+    { n: 'BATTERSEA',    lat: 51.4795, lon: -0.1483, t: 'poi' },
+    { n: 'STRATFORD',    lat: 51.5416, lon: -0.0042, t: 'poi' },
+    { n: 'WEMBLEY',      lat: 51.5560, lon: -0.2796, t: 'poi' }
+  ];
+
+  // ----------------------------------------------------------------- state
+
+  var state = {
+    range: 20,
+    altBand: 'all',
+    labels: 'full',
+    sweepMs: 4000,
+    showGround: true,
+    showTrails: true,
+    showMap: true,
+    audio: false,
+    sweep: 0,             // degrees, clockwise from north
+    prevSweep: 0,
+    selected: null,
+    hovered: null,
+    contacts: {},         // icao24 -> track
+    sourceIdx: 0,
+    strikes: 0,
+    feed: 'init',
+    feedNote: '',
+    remaining: null,
+    lastFixAt: 0
+  };
+
+  var el = {};
+  var canvas, ctx, dpr = 1, size = 0;
+
+  // ------------------------------------------------------------ geo helpers
+
+  function project(lat, lon) {
+    return {
+      x: (lon - CONFIG.center.lon) * KM_PER_DEG_LON,
+      y: (lat - CONFIG.center.lat) * KM_PER_DEG_LAT
+    };
+  }
+
+  function unproject(x, y) {
+    return {
+      lat: CONFIG.center.lat + y / KM_PER_DEG_LAT,
+      lon: CONFIG.center.lon + x / KM_PER_DEG_LON
+    };
+  }
+
+  function rangeKm(t) { return Math.sqrt(t.x * t.x + t.y * t.y); }
+
+  function bearingDeg(t) {
+    var b = Math.atan2(t.x, t.y) * 180 / Math.PI;
+    return (b + 360) % 360;
+  }
+
+  function pad(n, width) {
+    var s = String(Math.round(n));
+    while (s.length < width) { s = '0' + s; }
+    return s;
+  }
+
+  // The box we ask OpenSky for: the scope, plus a margin so contacts appear
+  // slightly before they cross the edge.
+  function bbox() {
+    var km = state.range + 12;
+    return {
+      lamin: CONFIG.center.lat - km / KM_PER_DEG_LAT,
+      lamax: CONFIG.center.lat + km / KM_PER_DEG_LAT,
+      lomin: CONFIG.center.lon - km / KM_PER_DEG_LON,
+      lomax: CONFIG.center.lon + km / KM_PER_DEG_LON
+    };
+  }
+
+  function bboxQuery() {
+    var b = bbox();
+    return 'lamin=' + b.lamin.toFixed(4) + '&lomin=' + b.lomin.toFixed(4) +
+           '&lamax=' + b.lamax.toFixed(4) + '&lomax=' + b.lomax.toFixed(4);
+  }
+
+  // --------------------------------------------------------------- sources
+
+  var OPENSKY = 'https://opensky-network.org/api/states/all';
+
+  function withTimeout(url, ms) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) { ctrl.abort(); } }, ms || 12000);
+    return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+      .then(function (res) {
+        clearTimeout(timer);
+        if (!res.ok) { throw new Error('HTTP ' + res.status); }
+        return res.json();
+      }, function (err) {
+        clearTimeout(timer);
+        throw err;
+      });
+  }
+
+  // Every source resolves to the same normalised contact shape, so the track
+  // store and the scope never learn which feed they are looking at:
+  //   {id, callsign, sub, lat, lon, altFt, gs, track, vs, onGround, squawk, alert}
+
+  // airplanes.live sends Access-Control-Allow-Origin: *, so the browser can
+  // call it directly \u2014 no proxy, no key, no daily quota. Radius is nautical
+  // miles. This is why the page works when opened straight from disk.
+  function fetchDirect() {
+    var nm = Math.ceil((state.range + 12) / 1.852);
+    var url = 'https://api.airplanes.live/v2/point/' +
+      CONFIG.center.lat.toFixed(4) + '/' + CONFIG.center.lon.toFixed(4) + '/' + nm;
+    return withTimeout(url, 12000).then(function (data) {
+      var ac = (data && data.ac) || [];
+      var out = [];
+      for (var i = 0; i < ac.length; i++) {
+        var a = ac[i];
+        if (typeof a.lat !== 'number' || typeof a.lon !== 'number') { continue; }
+        var onGround = a.alt_baro === 'ground';
+        var alt = onGround ? 0 : (typeof a.alt_baro === 'number' ? a.alt_baro : a.alt_geom);
+        // Registration and type are the useful identifiers here; OpenSky has
+        // neither, so the detail line differs by source.
+        var sub = [a.desc || a.t, a.r].filter(Boolean).join(' \u00b7 ');
+        out.push({
+          id: a.hex,
+          callsign: (a.flight || '').trim() || (a.r || a.hex || '').trim(),
+          sub: sub,
+          lat: a.lat,
+          lon: a.lon,
+          altFt: typeof alt === 'number' ? alt : null,
+          gs: typeof a.gs === 'number' ? a.gs : 0,
+          track: typeof a.track === 'number' ? a.track :
+                 (typeof a.true_heading === 'number' ? a.true_heading : null),
+          vs: typeof a.baro_rate === 'number' ? a.baro_rate :
+              (typeof a.geom_rate === 'number' ? a.geom_rate : 0),
+          onGround: onGround,
+          squawk: a.squawk || null,
+          alert: !!(a.emergency && a.emergency !== 'none')
+        });
+      }
+      return { contacts: out, meta: {} };
+    });
+  }
+
+  // OpenSky state vectors, via serve.py on the same origin. Kept as a second
+  // opinion: different receiver network, so it sees a slightly different sky.
+  function openskyContacts(data) {
+    var states = (data && data.states) || [];
+    var out = [];
+    for (var i = 0; i < states.length; i++) {
+      var s = states[i];
+      if (!s[0] || s[5] === null || s[6] === null) { continue; }
+      var altM = s[13] === null ? s[7] : s[13];
+      out.push({
+        id: s[0],
+        callsign: (s[1] || '').trim() || s[0].toUpperCase(),
+        sub: s[2] || '',
+        lat: s[6],
+        lon: s[5],
+        altFt: altM === null ? null : altM * M_TO_FT,
+        gs: s[9] === null ? 0 : s[9] * MS_TO_KT,
+        track: s[10],
+        vs: s[11] === null ? 0 : s[11] * MS_TO_FPM,
+        onGround: !!s[8],
+        squawk: s[14] || null,
+        alert: false
+      });
+    }
+    return { contacts: out, meta: (data && data._meta) || {} };
+  }
+
+  function fetchProxy() {
+    return withTimeout('./api/flights?' + bboxQuery()).then(function (data) {
+      if (data && data.error) { throw new Error(data.error); }
+      return openskyContacts(data);
+    });
+  }
+
+  // Public CORS relay for OpenSky, which allows only its own origin.
+  function fetchRelay() {
+    var target = encodeURIComponent(OPENSKY + '?' + bboxQuery());
+    return withTimeout('https://api.allorigins.win/raw?url=' + target, 9000)
+      .then(openskyContacts);
+  }
+
+  var SOURCES = [
+    { id: 'adsb', label: 'AIRPLANES.LIVE', get: fetchDirect, pollMs: 8000, proven: false },
+    { id: 'proxy', label: 'OPENSKY VIA LOCAL PROXY', get: fetchProxy, pollMs: 15000, proven: false },
+    { id: 'relay', label: 'OPENSKY VIA PUBLIC RELAY', get: fetchRelay, pollMs: 15000, proven: false }
+  ];
+
+  // ------------------------------------------------------------- simulation
+
+  // Used only when no live feed is reachable. Traffic is modelled on the real
+  // shape of the area: the Heathrow easterly approach down the Thames, London
+  // City departures, high overflights, and helicopters on route H4.
+  var sim = {
+    fleet: null,
+    lastTick: 0,
+    seed: 0,
+
+    make: function () {
+      function ac(cs, icao, x, y, trk, gs, alt, vs, kind) {
+        return { cs: cs, icao: icao, x: x, y: y, trk: trk, gs: gs, alt: alt, vs: vs, kind: kind };
+      }
+      return [
+        // Heathrow easterly approach: strung out along the 270 radial.
+        ac('BAW117',  '400a1b',  14.0,  0.4, 268, 178, 4100, -650, 'jet'),
+        ac('SHT23C',  '4009f2',  22.5,  1.2, 271, 205, 5300, -700, 'jet'),
+        ac('EIN164',  '4ca8d1',   6.8, -0.6, 266, 165, 3200, -600, 'jet'),
+        ac('AAL107',  'a1f4c2',  30.0,  2.0, 272, 232, 6800, -800, 'jet'),
+        ac('EZY8412', '4070f1',  -3.5, -1.4, 265, 158, 2600, -520, 'jet'),
+        // London City departures, climbing east then turning south.
+        ac('CFE83G',  '4ca23e',   9.2,  1.8,  92, 196, 3900,  1400, 'jet'),
+        ac('KLM1010', '484bd2',  12.4,  2.6,  88, 210, 5200,  1600, 'jet'),
+        // Northbound out of Gatwick / inbound to Luton and Stansted.
+        ac('RYR22NK', '4d21ab',  -8.0,-16.0,   9, 288, 12400, 1800, 'jet'),
+        ac('WZZ4471', '471f0c',   4.5, 18.0, 176, 265, 9800, -1200, 'jet'),
+        // High overflights.
+        ac('VIR302',  '4070aa', -26.0,  9.0, 105, 452, 33000,    0, 'jet'),
+        ac('DLH4TX',  '3c65f1',  21.0, -14.0, 297, 431, 37000,    0, 'jet'),
+        ac('UAE7',    '8961bc',  -2.0, 24.0, 158, 468, 39000, -400, 'jet'),
+        // Helicopter route H4 follows the Thames; NPAS orbits the centre.
+        ac('POL54',   '4079b1',   1.2, -1.0, 220,  78, 1400,    0, 'orbit'),
+        ac('GLNDN',   '406a3d',  -6.0, -2.2,  78,  92, 1100,    0, 'heli'),
+        // Ground movements at London City.
+        ac('BEE6DT',  '4ca9f0',  13.1, -0.3,  88,   14,   19,    0, 'ground')
+      ];
+    },
+
+    tick: function (now) {
+      if (!this.fleet) { this.fleet = this.make(); this.lastTick = now; }
+      var dt = Math.min((now - this.lastTick) / 1000, 5);
+      this.lastTick = now;
+      this.seed += dt;
+
+      for (var i = 0; i < this.fleet.length; i++) {
+        var a = this.fleet[i];
+        if (a.kind === 'orbit') { a.trk = (a.trk + 26 * dt) % 360; }
+        var kms = a.gs * 1.852 / 3600;                 // knots -> km/s
+        var rad = a.trk * Math.PI / 180;
+        a.x += Math.sin(rad) * kms * dt;
+        a.y += Math.cos(rad) * kms * dt;
+        a.alt = Math.max(0, a.alt + (a.vs / 60) * dt);
+
+        // Approaches level off and go around rather than burrowing in.
+        if (a.vs < 0 && a.alt < 900) { a.vs = 0; }
+        if (Math.abs(a.x) > 55 || Math.abs(a.y) > 55) {
+          a.x = -a.x * 0.92;
+          a.y = -a.y * 0.92;
+          if (a.kind === 'jet' && a.alt < 8000) { a.alt = 6000 + (i % 4) * 900; a.vs = -600; }
+        }
+      }
+      return this.fleet;
+    },
+
+    contacts: function (now) {
+      var fleet = this.tick(now);
+      var out = [];
+      for (var i = 0; i < fleet.length; i++) {
+        var a = fleet[i];
+        var ll = unproject(a.x, a.y);
+        out.push({
+          id: a.icao,
+          callsign: a.cs,
+          sub: 'simulated contact',
+          lat: ll.lat,
+          lon: ll.lon,
+          altFt: a.alt,
+          gs: a.gs,
+          track: a.trk,
+          vs: a.vs,
+          onGround: a.kind === 'ground',
+          squawk: '2000',
+          alert: false
+        });
+      }
+      return out;
+    }
+  };
+
+  // ----------------------------------------------------------- track store
+
+  function ingest(contacts, now) {
+    if (!contacts) { return 0; }
+    var seen = 0;
+
+    for (var i = 0; i < contacts.length; i++) {
+      var c = contacts[i];
+      if (!c.id) { continue; }
+
+      var p = project(c.lat, c.lon);
+      var t = state.contacts[c.id];
+
+      if (!t) {
+        t = state.contacts[c.id] = {
+          id: c.id, trail: [], paint: 0, trailAt: 0, seenAt: now
+        };
+      }
+
+      t.callsign = c.callsign;
+      t.sub = c.sub;
+      t.x = p.x;
+      t.y = p.y;
+      t.altFt = c.altFt;
+      t.gs = c.gs || 0;
+      // A contact with no track reported keeps the last one we had.
+      t.track = c.track === null || c.track === undefined ? (t.track || 0) : c.track;
+      t.vs = c.vs || 0;
+      t.onGround = c.onGround;
+      t.squawk = c.squawk;
+      t.alert = c.alert;
+      t.fixAt = now;
+      // Velocity in km/s, held in projected space for dead reckoning.
+      var rad = t.track * Math.PI / 180;
+      var kms = t.gs * 1.852 / 3600;
+      t.vx = Math.sin(rad) * kms;
+      t.vy = Math.cos(rad) * kms;
+      seen++;
+    }
+
+    // Retire contacts that stopped reporting.
+    Object.keys(state.contacts).forEach(function (id) {
+      if (now - state.contacts[id].fixAt > CONFIG.dropMs) {
+        delete state.contacts[id];
+        if (state.selected === id) { state.selected = null; renderDetail(); }
+      }
+    });
+
+    state.lastFixAt = now;
+    return seen;
+  }
+
+  // Advance every contact along its own track between fixes.
+  function deadReckon(now) {
+    var ids = Object.keys(state.contacts);
+    for (var i = 0; i < ids.length; i++) {
+      var t = state.contacts[ids[i]];
+      var dt = (now - t.fixAt) / 1000;
+      if (dt < 0) { dt = 0; }
+      if (dt > CONFIG.staleMs / 1000) { dt = CONFIG.staleMs / 1000; }
+      t.dx = t.x + (t.vx || 0) * dt;
+      t.dy = t.y + (t.vy || 0) * dt;
+      t.stale = (now - t.fixAt) > CONFIG.staleMs;
+
+      if (state.showTrails && now - t.trailAt > CONFIG.trailMs) {
+        t.trailAt = now;
+        t.trail.push({ x: t.dx, y: t.dy });
+        if (t.trail.length > CONFIG.trailPoints) { t.trail.shift(); }
+      }
+    }
+  }
+
+  function passesFilter(t) {
+    if (!state.showGround && t.onGround) { return false; }
+    var ft = t.altFt || 0;
+    if (state.altBand === 'low' && ft >= 5000) { return false; }
+    if (state.altBand === 'mid' && (ft < 5000 || ft > 20000)) { return false; }
+    if (state.altBand === 'high' && ft <= 20000) { return false; }
+    return true;
+  }
+
+  // Contacts inside the selected range that pass the filters, nearest first.
+  function visible() {
+    var out = [];
+    Object.keys(state.contacts).forEach(function (id) {
+      var t = state.contacts[id];
+      if (t.dx === undefined || !passesFilter(t)) { return; }
+      var r = Math.sqrt(t.dx * t.dx + t.dy * t.dy);
+      if (r > state.range) { return; }
+      t.rng = r;
+      t.brg = (Math.atan2(t.dx, t.dy) * 180 / Math.PI + 360) % 360;
+      out.push(t);
+    });
+    out.sort(function (a, b) { return a.rng - b.rng; });
+    return out;
+  }
+
+  // ------------------------------------------------------------ data cycle
+
+  var pollTimer = null;
+
+  function schedule(ms) {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(poll, ms);
+  }
+
+  function poll() {
+    var now = Date.now();
+
+    if (state.feed === 'sim') {
+      ingest(sim.contacts(now), now);
+      setFeed('sim', 'Simulated traffic \u2014 no live feed reachable');
+      schedule(CONFIG.simFixMs);
+      return;
+    }
+
+    var source = SOURCES[state.sourceIdx];
+    source.get().then(function (data) {
+      var count = ingest(data && data.contacts, Date.now());
+      state.strikes = 0;
+      source.proven = true;
+      var meta = (data && data.meta) || {};
+      state.remaining = typeof meta.remaining === 'number' ? meta.remaining : null;
+      var note = source.label + ' \u00b7 ' + count + ' contacts';
+      if (meta.cached) { note += ' \u00b7 cached'; }
+      if (state.remaining !== null) { note += ' \u00b7 ' + state.remaining + ' req left today'; }
+      setFeed('live', note);
+      schedule(source.pollMs);
+    }, function (err) {
+      state.strikes++;
+      var msg = (err && err.message) || 'unreachable';
+      // Strikes exist to ride out a blip on a feed that works. A source that
+      // has never returned anything gets one try before we move on, so an
+      // unreachable relay can't leave the scope empty for a minute.
+      if (!source.proven || state.strikes >= CONFIG.sourceStrikes) {
+        state.strikes = 0;
+        state.sourceIdx++;
+        if (state.sourceIdx >= SOURCES.length) {
+          state.contacts = {};
+          state.selected = null;
+          renderDetail();
+          state.feed = 'sim';
+          poll();
+          return;
+        }
+      }
+      setFeed('error', source.label + ' failed (' + msg + ') \u2014 retrying');
+      schedule(4000);
+    });
+  }
+
+  function setFeed(kind, note) {
+    state.feed = kind;
+    state.feedNote = note;
+    var label = kind === 'live' ? 'LIVE' : kind === 'sim' ? 'SIM' : kind === 'error' ? 'FAULT' : 'INIT';
+    el.feed.textContent = label;
+    el.feed.setAttribute('data-state', kind);
+    el.feedDetail.textContent = note;
+    el.source.textContent = kind === 'live' ? 'SRC ' + SOURCES[state.sourceIdx].id.toUpperCase()
+      : kind === 'sim' ? 'SRC SIMULATOR' : 'SRC \u2014';
+
+    if (kind === 'sim') {
+      el.alert.hidden = false;
+      el.alert.textContent = 'No live feed \u2014 showing simulated traffic. ' +
+        'Live aircraft need the local proxy (radar/serve.py).';
+    } else if (kind === 'live') {
+      el.alert.hidden = true;
+    }
+  }
+
+  // --------------------------------------------------------------- drawing
+
+  function resize() {
+    var rect = canvas.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    size = Math.max(rect.width, 1);
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function geom() {
+    var c = size / 2;
+    var r = c - 26;
+    return { cx: c, cy: c, r: r, scale: r / state.range };
+  }
+
+  function toScreen(g, x, y) {
+    return { px: g.cx + x * g.scale, py: g.cy - y * g.scale };
+  }
+
+  function drawBackdrop(g) {
+    ctx.clearRect(0, 0, size, size);
+    var grad = ctx.createRadialGradient(g.cx, g.cy, 0, g.cx, g.cy, g.r);
+    grad.addColorStop(0, 'rgba(10, 42, 28, 0.55)');
+    grad.addColorStop(1, 'rgba(3, 14, 9, 0.9)');
+    ctx.beginPath();
+    ctx.arc(g.cx, g.cy, g.r, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
+  function drawMap(g) {
+    if (!state.showMap) { return; }
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(g.cx, g.cy, g.r, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Thames
+    ctx.beginPath();
+    for (var i = 0; i < THAMES.length; i++) {
+      var p = project(THAMES[i][0], THAMES[i][1]);
+      var s = toScreen(g, p.x, p.y);
+      if (i === 0) { ctx.moveTo(s.px, s.py); } else { ctx.lineTo(s.px, s.py); }
+    }
+    ctx.strokeStyle = 'rgba(64, 243, 154, 0.20)';
+    ctx.lineWidth = Math.max(1.5, g.scale * 0.22);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Landmarks
+    ctx.font = '9px ui-monospace, monospace';
+    for (var j = 0; j < LANDMARKS.length; j++) {
+      var m = LANDMARKS[j];
+      var mp = project(m.lat, m.lon);
+      if (Math.sqrt(mp.x * mp.x + mp.y * mp.y) > state.range * 1.02) { continue; }
+      var ms = toScreen(g, mp.x, mp.y);
+      var isApt = m.t === 'apt';
+      ctx.strokeStyle = isApt ? 'rgba(64, 243, 154, 0.45)' : 'rgba(64, 243, 154, 0.25)';
+      ctx.fillStyle = isApt ? 'rgba(64, 243, 154, 0.55)' : 'rgba(64, 243, 154, 0.3)';
+      ctx.lineWidth = 1;
+
+      if (m.t === 'org') {
+        ctx.beginPath();
+        ctx.arc(ms.px, ms.py, 3, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (isApt) {
+        ctx.beginPath();
+        ctx.moveTo(ms.px - 4, ms.py);
+        ctx.lineTo(ms.px, ms.py - 4);
+        ctx.lineTo(ms.px + 4, ms.py);
+        ctx.lineTo(ms.px, ms.py + 4);
+        ctx.closePath();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(ms.px - 1.5, ms.py - 1.5, 3, 3);
+      }
+      if (state.range <= 20 || isApt) {
+        ctx.fillText(m.n, ms.px + 7, ms.py + 3);
+        // Reserve the ground so aircraft data blocks don't print over it.
+        frameBoxes.push({
+          x: ms.px + 5, y: ms.py - 6, w: ctx.measureText(m.n).width + 4, h: 12
+        });
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawRings(g) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(64, 243, 154, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.font = '9px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(64, 243, 154, 0.35)';
+
+    // On a small scope there is no room for four ring labels side by side.
+    var everyOther = g.r < 210;
+    for (var k = 1; k <= 4; k++) {
+      var rr = g.r * (k / 4);
+      ctx.beginPath();
+      ctx.arc(g.cx, g.cy, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      if (!everyOther || k % 2 === 0) {
+        ctx.fillText(Math.round(state.range * k / 4) + ' km', g.cx + rr - 30, g.cy - 4);
+      }
+    }
+
+    // Crosshair
+    ctx.strokeStyle = 'rgba(64, 243, 154, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(g.cx - g.r, g.cy); ctx.lineTo(g.cx + g.r, g.cy);
+    ctx.moveTo(g.cx, g.cy - g.r); ctx.lineTo(g.cx, g.cy + g.r);
+    ctx.stroke();
+
+    // Bearing scale
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (var d = 0; d < 360; d += 10) {
+      var a = (d - 90) * Math.PI / 180;
+      var major = d % 30 === 0;
+      var inner = g.r - (major ? 9 : 4);
+      ctx.strokeStyle = major ? 'rgba(64, 243, 154, 0.5)' : 'rgba(64, 243, 154, 0.25)';
+      ctx.beginPath();
+      ctx.moveTo(g.cx + Math.cos(a) * inner, g.cy + Math.sin(a) * inner);
+      ctx.lineTo(g.cx + Math.cos(a) * g.r, g.cy + Math.sin(a) * g.r);
+      ctx.stroke();
+      if (major) {
+        ctx.fillStyle = d % 90 === 0 ? 'rgba(64, 243, 154, 0.85)' : 'rgba(64, 243, 154, 0.4)';
+        ctx.fillText(pad(d, 3), g.cx + Math.cos(a) * (g.r + 13), g.cy + Math.sin(a) * (g.r + 13));
+      }
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  }
+
+  function drawSweep(g) {
+    if (!state.sweepMs) { return; }
+    ctx.save();
+    ctx.translate(g.cx, g.cy);
+    ctx.rotate((state.sweep - 90) * Math.PI / 180);
+
+    var tail = Math.PI / 3;
+    var steps = 26;
+    for (var i = 0; i < steps; i++) {
+      var a0 = -tail * (i + 1) / steps;
+      var a1 = -tail * i / steps;
+      var alpha = 0.16 * Math.pow(1 - i / steps, 2.1);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, g.r, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(64, 243, 154, ' + alpha.toFixed(4) + ')';
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(g.r, 0);
+    ctx.strokeStyle = 'rgba(120, 255, 190, 0.75)';
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = 'rgba(64, 243, 154, 0.8)';
+    ctx.shadowBlur = 10;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function blipColor(t, alpha) {
+    if (t.stale) { return 'rgba(255, 182, 72, ' + alpha + ')'; }
+    if (t.alert || t.squawk === '7500' || t.squawk === '7600' || t.squawk === '7700') {
+      return 'rgba(255, 95, 86, ' + alpha + ')';
+    }
+    return 'rgba(64, 243, 154, ' + alpha + ')';
+  }
+
+  function contactGlow(t) {
+    if (state.selected === t.id || state.hovered === t.id) { return 1; }
+    return state.sweepMs ? (0.28 + 0.72 * t.paint) : 1;
+  }
+
+  function drawContact(g, t) {
+    var s = toScreen(g, t.dx, t.dy);
+    var isSel = state.selected === t.id;
+    var glow = contactGlow(t);
+
+    // Trail
+    if (state.showTrails && t.trail.length > 1) {
+      for (var i = 1; i < t.trail.length; i++) {
+        var a = toScreen(g, t.trail[i - 1].x, t.trail[i - 1].y);
+        var b = toScreen(g, t.trail[i].x, t.trail[i].y);
+        var fade = (i / t.trail.length) * 0.42 * glow;
+        ctx.beginPath();
+        ctx.moveTo(a.px, a.py);
+        ctx.lineTo(b.px, b.py);
+        ctx.strokeStyle = blipColor(t, fade.toFixed(3));
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    // Velocity leader: where the contact will be in one minute.
+    if (!t.onGround && t.gs > 30) {
+      var lead = toScreen(g, t.dx + t.vx * 60, t.dy + t.vy * 60);
+      ctx.beginPath();
+      ctx.moveTo(s.px, s.py);
+      ctx.lineTo(lead.px, lead.py);
+      ctx.strokeStyle = blipColor(t, (0.4 * glow).toFixed(3));
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Blip
+    ctx.save();
+    ctx.translate(s.px, s.py);
+    ctx.shadowColor = blipColor(t, (0.8 * glow).toFixed(3));
+    ctx.shadowBlur = 8 * glow;
+    ctx.fillStyle = blipColor(t, glow.toFixed(3));
+    ctx.strokeStyle = blipColor(t, glow.toFixed(3));
+    ctx.lineWidth = 1.2;
+
+    if (t.onGround) {
+      ctx.strokeRect(-3, -3, 6, 6);
+    } else {
+      ctx.rotate(t.track * Math.PI / 180);
+      ctx.beginPath();
+      ctx.moveTo(0, -6.5);
+      ctx.lineTo(4.6, 5);
+      ctx.lineTo(0, 2.6);
+      ctx.lineTo(-4.6, 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (isSel) {
+      ctx.beginPath();
+      ctx.arc(s.px, s.py, 13, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(64, 243, 154, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // Data blocks are placed after every blip is down, so labels sit on top of
+  // the picture \u2014 and are deconflicted, because forty aircraft stacked on an
+  // airport otherwise render as an unreadable smear.
+  // Rectangles already claimed this frame \u2014 map labels first, then each data
+  // block as it is placed.
+  var frameBoxes = [];
+
+  function drawLabels(g, list) {
+    var mode = state.labels;
+    var boxes = frameBoxes;
+    var order = list.slice().sort(function (a, b) {
+      return priority(b) - priority(a);
+    });
+
+    ctx.font = '9.5px ui-monospace, monospace';
+    ctx.textBaseline = 'alphabetic';
+
+    for (var i = 0; i < order.length; i++) {
+      var t = order[i];
+      var isSel = state.selected === t.id;
+      var isHov = state.hovered === t.id;
+      if (mode === 'sel' && !isSel && !isHov) { continue; }
+
+      var lines = [t.callsign];
+      if (mode === 'full' || isSel) {
+        var fl = t.altFt === null ? '---' : (t.onGround ? 'GND' : pad(t.altFt / 100, 3));
+        var vsMark = t.vs > 200 ? '\u2191' : t.vs < -200 ? '\u2193' : ' ';
+        lines.push(fl + vsMark + '  ' + pad(t.gs, 3));
+      }
+
+      var w = 0;
+      for (var k = 0; k < lines.length; k++) {
+        w = Math.max(w, ctx.measureText(lines[k]).width);
+      }
+      var h = lines.length * 10 + 2;
+      var s = toScreen(g, t.dx, t.dy);
+
+      // Try each quadrant in turn; give up rather than overprint. Contacts on
+      // the right edge get left-hand placement first, so nothing runs off.
+      var right = [{ x: s.px + 10, y: s.py - 9 }, { x: s.px + 10, y: s.py + 4 }];
+      var left = [{ x: s.px - 10 - w, y: s.py - 9 }, { x: s.px - 10 - w, y: s.py + 4 }];
+      var spots = s.px + 12 + w > size - 2 ? left.concat(right) : right.concat(left);
+      var spot = null;
+      for (var j = 0; j < spots.length; j++) {
+        var box = { x: spots[j].x - 2, y: spots[j].y - 2, w: w + 4, h: h + 2 };
+        if (!collides(box, boxes) || isSel || isHov) { spot = spots[j]; boxes.push(box); break; }
+      }
+      if (!spot) { continue; }
+
+      var glow = contactGlow(t);
+      ctx.fillStyle = blipColor(t, Math.min(1, glow + 0.15).toFixed(3));
+      ctx.fillText(lines[0], spot.x, spot.y + 8);
+      if (lines[1]) {
+        ctx.fillStyle = blipColor(t, (0.72 * glow + 0.12).toFixed(3));
+        ctx.fillText(lines[1], spot.x, spot.y + 18);
+      }
+    }
+  }
+
+  // Selection wins, then whatever the sweep just lit, then the nearest.
+  function priority(t) {
+    if (state.selected === t.id) { return 1000; }
+    if (state.hovered === t.id) { return 900; }
+    return t.paint * 100 + (state.range - t.rng);
+  }
+
+  function collides(box, boxes) {
+    for (var i = 0; i < boxes.length; i++) {
+      var b = boxes[i];
+      if (box.x < b.x + b.w && box.x + box.w > b.x &&
+          box.y < b.y + b.h && box.y + box.h > b.y) { return true; }
+    }
+    return false;
+  }
+
+  function updatePaint(dt) {
+    if (!state.sweepMs) { return; }
+    var prev = state.prevSweep;
+    var cur = state.sweep;
+    var ids = Object.keys(state.contacts);
+    for (var i = 0; i < ids.length; i++) {
+      var t = state.contacts[ids[i]];
+      if (t.dx === undefined) { continue; }
+      t.paint *= Math.pow(CONFIG.paintDecay, dt);
+      var b = (Math.atan2(t.dx, t.dy) * 180 / Math.PI + 360) % 360;
+      var crossed = prev <= cur ? (b > prev && b <= cur) : (b > prev || b <= cur);
+      if (crossed) {
+        t.paint = 1;
+        if (state.audio) { ping(t); }
+      }
+    }
+  }
+
+  function frame(now) {
+    var dt = Math.min((now - (frame.last || now)) / 1000, 0.25);
+    frame.last = now;
+
+    if (state.sweepMs) {
+      state.prevSweep = state.sweep;
+      state.sweep = (state.sweep + (360 / (state.sweepMs / 1000)) * dt) % 360;
+    }
+
+    deadReckon(Date.now());
+    updatePaint(dt);
+
+    var g = geom();
+    frameBoxes.length = 0;
+    drawBackdrop(g);
+    drawMap(g);
+    drawRings(g);
+    drawSweep(g);
+
+    var list = visible();
+    // Farthest first, so near contacts and the selection end up on top.
+    var sel = null;
+    for (var i = list.length - 1; i >= 0; i--) {
+      if (list[i].id === state.selected) { sel = list[i]; } else { drawContact(g, list[i]); }
+    }
+    if (sel) { drawContact(g, sel); }
+    drawLabels(g, list);
+
+    // Centre mark
+    ctx.beginPath();
+    ctx.moveTo(g.cx - 5, g.cy); ctx.lineTo(g.cx + 5, g.cy);
+    ctx.moveTo(g.cx, g.cy - 5); ctx.lineTo(g.cx, g.cy + 5);
+    ctx.strokeStyle = 'rgba(64, 243, 154, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    el.sweepReadout.textContent = 'BRG ' + pad(state.sweep, 3);
+    el.contacts.textContent = pad(list.length, 2);
+
+    if (now - (frame.uiAt || 0) > 500) {
+      frame.uiAt = now;
+      renderTable(list);
+      renderDetail();
+      el.clock.textContent = new Date().toISOString().slice(11, 19);
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  // ------------------------------------------------------------------ audio
+
+  var audioCtx = null, lastPing = 0;
+
+  function ping(t) {
+    var now = performance.now();
+    if (now - lastPing < 90) { return; }
+    lastPing = now;
+    try {
+      if (!audioCtx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) { return; }
+        audioCtx = new AC();
+      }
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      // Higher pitch for closer contacts, so the scope sounds like it looks.
+      var r = Math.sqrt(t.dx * t.dx + t.dy * t.dy) / state.range;
+      osc.frequency.value = 1500 - r * 700;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.045, audioCtx.currentTime + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.12);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.14);
+    } catch (e) { /* audio is a nicety, never a failure */ }
+  }
+
+  // ------------------------------------------------------------------- panel
+
+  function flText(t) {
+    if (t.onGround) { return 'GND'; }
+    if (t.altFt === null) { return '---'; }
+    return 'FL' + pad(t.altFt / 100, 3);
+  }
+
+  // Rows are reused rather than rebuilt: wholesale innerHTML twice a second
+  // would reset the scroll position and swallow clicks mid-press.
+  var rowNodes = {};
+
+  function rowFor(id) {
+    var node = rowNodes[id];
+    if (node) { return node; }
+    node = document.createElement('button');
+    node.type = 'button';
+    node.className = 'row';
+    node.setAttribute('role', 'listitem');
+    node.setAttribute('data-id', id);
+    node.innerHTML = '<span class="row__call"></span><span class="row__alt"></span>' +
+      '<span class="row__rng"></span>';
+    node.__call = node.firstChild;
+    node.__alt = node.childNodes[1];
+    node.__rng = node.childNodes[2];
+    rowNodes[id] = node;
+    return node;
+  }
+
+  function renderTable(list) {
+    if (!list.length) {
+      if (!el.table.firstChild || !el.table.firstChild.classList ||
+          !el.table.firstChild.classList.contains('table__empty')) {
+        rowNodes = {};
+        el.table.innerHTML = '<p class="table__empty">' +
+          (state.feed === 'init' ? 'Acquiring\u2026' :
+           state.feed === 'error' ? 'No feed. Trying the next source\u2026' :
+           'No contacts in range.<br>Widen the range or clear the altitude filter.') +
+          '</p>';
+      }
+      el.tableNote.textContent = 'by range';
+      return;
+    }
+
+    if (el.table.firstChild && el.table.firstChild.nodeName === 'P') {
+      el.table.innerHTML = '';
+    }
+
+    var keep = {};
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      var node = rowFor(t.id);
+      keep[t.id] = true;
+      setText(node.__call, t.callsign);
+      setText(node.__alt, flText(t));
+      setText(node.__rng, t.rng.toFixed(1) + ' km');
+      node.classList.toggle('is-sel', state.selected === t.id);
+      node.classList.toggle('is-stale', !!t.stale);
+      // appendChild on an existing node moves it, preserving focus and clicks.
+      if (el.table.childNodes[i] !== node) { el.table.insertBefore(node, el.table.childNodes[i] || null); }
+    }
+
+    Object.keys(rowNodes).forEach(function (id) {
+      if (keep[id]) { return; }
+      if (rowNodes[id].parentNode) { rowNodes[id].parentNode.removeChild(rowNodes[id]); }
+      delete rowNodes[id];
+    });
+
+    el.tableNote.textContent = list.length + ' in range';
+  }
+
+  function setText(node, value) {
+    if (node.textContent !== value) { node.textContent = value; }
+  }
+
+  function renderDetail() {
+    var t = state.selected ? state.contacts[state.selected] : null;
+    if (!t || t.dx === undefined) {
+      el.detail.className = 'detail detail--empty';
+      el.detail.innerHTML = '<p class="detail__none">No contact selected.<br>' +
+        '<span>Click a blip or a track below.</span></p>';
+      return;
+    }
+
+    var vsClass = t.vs > 200 ? ' is-climb' : t.vs < -200 ? ' is-descend' : '';
+    var vsText = Math.abs(t.vs) < 50 ? 'LEVEL' :
+      (t.vs > 0 ? '+' : '\u2212') + Math.abs(Math.round(t.vs / 50) * 50);
+    var age = Math.round((Date.now() - t.fixAt) / 1000);
+
+    el.detail.className = 'detail';
+    el.detail.innerHTML =
+      '<div class="detail__call">' + esc(t.callsign) +
+        '<span class="detail__icao">' + esc(t.id.toUpperCase()) + '</span></div>' +
+      '<p class="detail__origin">' + esc(t.sub || 'unknown type') +
+        (t.squawk ? ' \u00b7 squawk ' + esc(t.squawk) : '') + '</p>' +
+      '<div class="grid">' +
+        cell('Alt', t.onGround ? 'GND' : (t.altFt === null ? '---' : Math.round(t.altFt / 25) * 25), t.onGround || t.altFt === null ? '' : 'ft') +
+        cell('Gnd spd', Math.round(t.gs), 'kt') +
+        cell('Track', pad(t.track, 3), '\u00b0') +
+        cell('V/S', vsText, Math.abs(t.vs) < 50 ? '' : 'fpm', vsClass) +
+        cell('Range', t.rng.toFixed(1), 'km') +
+        cell('Bearing', pad(t.brg, 3), '\u00b0') +
+      '</div>' +
+      '<p class="detail__origin" style="margin:8px 0 0">last fix ' + age + 's ago' +
+        (t.stale ? ' \u00b7 stale' : '') + '</p>';
+  }
+
+  function cell(k, v, unit, cls) {
+    return '<div class="cell"><span class="cell__k">' + k + '</span>' +
+      '<span class="cell__v' + (cls || '') + '">' + v +
+      (unit ? ' <small>' + unit + '</small>' : '') + '</span></div>';
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  // ------------------------------------------------------------------ input
+
+  function pickAt(clientX, clientY) {
+    var rect = canvas.getBoundingClientRect();
+    var g = geom();
+    var px = clientX - rect.left;
+    var py = clientY - rect.top;
+    var best = null, bestD = 16;
+    var list = visible();
+    for (var i = 0; i < list.length; i++) {
+      var s = toScreen(g, list[i].dx, list[i].dy);
+      var d = Math.sqrt((s.px - px) * (s.px - px) + (s.py - py) * (s.py - py));
+      if (d < bestD) { bestD = d; best = list[i].id; }
+    }
+    return best;
+  }
+
+  function bind() {
+    canvas.addEventListener('click', function (e) {
+      state.selected = pickAt(e.clientX, e.clientY);
+      renderDetail();
+      renderTable(visible());
+    });
+
+    canvas.addEventListener('mousemove', function (e) {
+      var id = pickAt(e.clientX, e.clientY);
+      canvas.style.cursor = id ? 'pointer' : 'crosshair';
+      state.hovered = id;
+    });
+
+    canvas.addEventListener('mouseleave', function () { state.hovered = null; });
+
+    el.table.addEventListener('click', function (e) {
+      var row = e.target.closest ? e.target.closest('.row') : null;
+      if (!row) { return; }
+      state.selected = row.getAttribute('data-id');
+      renderDetail();
+      renderTable(visible());
+    });
+
+    el.ctlRange.addEventListener('change', function () {
+      state.range = Number(this.value);
+      el.range.textContent = state.range + ' KM';
+      if (state.feed === 'live') { schedule(0); }
+    });
+
+    el.ctlAlt.addEventListener('change', function () { state.altBand = this.value; });
+    el.ctlLabels.addEventListener('change', function () { state.labels = this.value; });
+    el.ctlSweep.addEventListener('change', function () { state.sweepMs = Number(this.value); });
+
+    toggle(el.ctlGround, 'showGround');
+    toggle(el.ctlTrails, 'showTrails');
+    toggle(el.ctlMap, 'showMap');
+    toggle(el.ctlAudio, 'audio');
+
+    window.addEventListener('keydown', function (e) {
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { return; }
+      var k = e.key.toLowerCase();
+      if (k === 'r') {
+        var i = (CONFIG.ranges.indexOf(state.range) + 1) % CONFIG.ranges.length;
+        el.ctlRange.value = String(CONFIG.ranges[i]);
+        el.ctlRange.dispatchEvent(new Event('change'));
+      } else if (k === 'l') {
+        var modes = ['full', 'call', 'sel'];
+        el.ctlLabels.value = modes[(modes.indexOf(state.labels) + 1) % modes.length];
+        el.ctlLabels.dispatchEvent(new Event('change'));
+      } else if (k === 't') {
+        el.ctlTrails.click();
+      } else if (k === 'a') {
+        el.ctlAudio.click();
+      } else if (e.key === 'Escape') {
+        state.selected = null;
+        renderDetail();
+        renderTable(visible());
+      }
+    });
+
+    if (window.ResizeObserver) {
+      new ResizeObserver(resize).observe(canvas);
+    } else {
+      window.addEventListener('resize', resize);
+    }
+
+    // A paused tab accumulates nothing useful; resync on return.
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) { schedule(0); }
+    });
+  }
+
+  function toggle(node, key) {
+    node.addEventListener('click', function () {
+      state[key] = !state[key];
+      node.classList.toggle('is-on', state[key]);
+      node.setAttribute('aria-pressed', String(state[key]));
+      if (key === 'showTrails' && !state[key]) {
+        Object.keys(state.contacts).forEach(function (id) { state.contacts[id].trail = []; });
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------- boot
+
+  function init() {
+    canvas = document.getElementById('scope');
+    ctx = canvas.getContext('2d');
+
+    el = {
+      clock: document.getElementById('clock'),
+      contacts: document.getElementById('stat-contacts'),
+      range: document.getElementById('stat-range'),
+      feed: document.getElementById('stat-feed'),
+      feedDetail: document.getElementById('feed-detail'),
+      sweepReadout: document.getElementById('sweep-readout'),
+      source: document.getElementById('source-readout'),
+      alert: document.getElementById('alert'),
+      detail: document.getElementById('detail'),
+      table: document.getElementById('table'),
+      tableNote: document.getElementById('table-note'),
+      ctlRange: document.getElementById('ctl-range'),
+      ctlAlt: document.getElementById('ctl-alt'),
+      ctlLabels: document.getElementById('ctl-labels'),
+      ctlSweep: document.getElementById('ctl-sweep'),
+      ctlGround: document.getElementById('ctl-ground'),
+      ctlTrails: document.getElementById('ctl-trails'),
+      ctlMap: document.getElementById('ctl-map'),
+      ctlAudio: document.getElementById('ctl-audio')
+    };
+
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      state.sweepMs = 0;
+      el.ctlSweep.value = '0';
+    }
+
+    resize();
+    bind();
+    requestAnimationFrame(frame);
+    poll();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
