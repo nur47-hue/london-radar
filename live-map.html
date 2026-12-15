@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>London live map</title>
+<meta name="description" content="Live map of London: TfL tube, Elizabeth line, Overground, DLR and tram lines with live line status and station arrivals, plus live rain radar and temperatures.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<style>
+:root{
+  color-scheme:light dark;
+  --card:light-dark(#fff,#2b2c2f);
+  --ink:light-dark(#202124,#e8eaed);
+  --sub:light-dark(#5f6368,#9aa0a6);
+  --line:light-dark(#dadce0,#3c4043);
+  --hover:light-dark(#f1f3f4,#35363a);
+  --blue:light-dark(#1a73e8,#8ab4f8);
+  --chipOn:light-dark(#e8f0fe,#394457);
+  --shadow:0 1px 2px rgba(60,64,67,.3),0 2px 6px 2px rgba(60,64,67,.15);
+  --ok:#188038;--warn:#e37400;--bad:#d93025;
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 Roboto,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--card);overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#map{position:fixed;inset:0;background:light-dark(#e5e3df,#1d1f22)}
+
+/* Top: search + chips */
+#top{position:fixed;top:12px;left:12px;right:12px;z-index:1002;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+#top>*{pointer-events:auto}
+#search{position:relative;width:min(392px,100%);flex:none}
+#sbox{display:flex;align-items:center;height:48px;background:var(--card);border-radius:24px;box-shadow:var(--shadow);padding:0 6px 0 4px}
+#sbox input{flex:1;border:0;background:none;height:100%;font-size:16px;padding:0 8px;outline:0}
+.ib{width:40px;height:40px;border:0;background:none;border-radius:50%;display:grid;place-items:center;color:var(--sub);flex:none}
+.ib:hover{background:var(--hover)}
+.ib svg{width:22px;height:22px;fill:currentColor}
+#results{position:absolute;top:52px;left:0;right:0;background:var(--card);border-radius:12px;box-shadow:var(--shadow);max-height:50vh;overflow:auto;display:none;padding:6px 0}
+#results.on{display:block}
+#results button{display:flex;gap:12px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:9px 16px;min-height:44px}
+#results button:hover,#results button.sel{background:var(--hover)}
+#results small{display:block;color:var(--sub)}
+.dots{display:flex;gap:3px;flex-wrap:wrap}
+.dot{width:10px;height:10px;border-radius:50%}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 8px;scrollbar-width:none;flex:1}
+#chips::-webkit-scrollbar{display:none}
+.chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:18px;border:0;background:var(--card);box-shadow:var(--shadow);white-space:nowrap;font-weight:500;flex:none}
+.chip:hover{background:var(--hover)}
+.chip[aria-pressed=true]{background:var(--chipOn);color:var(--blue)}
+.chip svg{width:18px;height:18px;fill:currentColor}
+.chip .badge{background:var(--bad);color:#fff;border-radius:9px;padding:0 6px;font-size:12px;line-height:18px}
+
+/* Weather card */
+#wx{position:fixed;top:72px;right:12px;z-index:999;background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:8px 14px;border:0;text-align:left;display:flex;gap:10px;align-items:center}
+#wx b{font-size:22px;font-weight:400}
+#wx small{display:block;color:var(--sub);font-size:12px}
+#wx .ico{font-size:26px;line-height:1}
+
+/* Right controls */
+#ctl{position:fixed;right:12px;bottom:28px;z-index:999;display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.fab{width:44px;height:44px;border-radius:8px;border:0;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--sub)}
+.fab:hover{color:var(--ink)}
+.fab svg{width:24px;height:24px;fill:currentColor}
+.zoom{display:flex;flex-direction:column;border-radius:8px;box-shadow:var(--shadow);overflow:hidden}
+.zoom .fab{box-shadow:none;border-radius:0}
+.zoom .fab+.fab{border-top:1px solid var(--line)}
+
+/* Radar timeline */
+#radar{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:999;background:var(--card);border-radius:28px;box-shadow:var(--shadow);display:flex;align-items:center;gap:10px;padding:6px 16px 6px 6px;width:min(440px,calc(100% - 96px))}
+#radar[hidden]{display:none}
+#radar input{flex:1;accent-color:var(--blue);height:44px}
+#rtime{font-variant-numeric:tabular-nums;color:var(--sub);white-space:nowrap;font-size:13px;min-width:6.5em;text-align:right}
+#rplay{background:var(--blue);color:light-dark(#fff,#202124)}
+#rplay:hover{background:var(--blue);filter:brightness(1.1)}
+
+/* Side panel */
+#panel{position:fixed;z-index:1001;top:0;left:0;bottom:0;width:408px;background:var(--card);box-shadow:var(--shadow);transform:translateX(-105%);transition:transform .25s ease;display:flex;flex-direction:column}
+#panel.on{transform:none}
+#phead{padding:76px 20px 14px;border-bottom:1px solid var(--line);position:relative}
+#phead h2{margin:0;font-size:22px;font-weight:400;line-height:1.25}
+#phead p{margin:4px 0 0;color:var(--sub)}
+#pclose{position:absolute;right:10px;top:72px}
+#pbody{overflow:auto;flex:1;padding:8px 0 24px}
+.sec{padding:10px 20px}
+.sec h3{margin:6px 0 8px;font-size:14px;font-weight:500;color:var(--sub)}
+.pill{display:inline-block;padding:2px 10px;border-radius:12px;color:#fff;font-size:12px;font-weight:500;margin:0 4px 4px 0}
+.row{display:flex;gap:12px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.bar{width:5px;align-self:stretch;border-radius:3px;flex:none}
+.row .m{flex:1}
+.row .m small{display:block;color:var(--sub)}
+.row .t{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.st{font-weight:500}
+.st.ok{color:var(--ok)}.st.warn{color:var(--warn)}.st.bad{color:var(--bad)}
+.reason{color:var(--sub);font-size:13px;margin-top:4px}
+.lrow{display:flex;align-items:center;gap:12px;padding:8px 20px;min-height:52px;border:0;background:none;width:100%;text-align:left}
+.lrow:hover{background:var(--hover)}
+.lrow input{width:18px;height:18px;accent-color:var(--blue);flex:none}
+.lrow .m{flex:1}
+.lrow .m small{display:block}
+.muted{color:var(--sub)}
+.hours{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;text-align:center;font-size:12px}
+.hours .rb{background:var(--blue);border-radius:3px 3px 0 0;opacity:.75;margin:0 auto;width:70%}
+.hours .rc{height:60px;display:flex;align-items:flex-end}
+.hours .rc>div{width:100%}
+.toolbar{display:flex;gap:8px;padding:4px 20px 8px;flex-wrap:wrap}
+.tbtn{border:1px solid var(--line);background:none;border-radius:18px;height:36px;padding:0 14px;color:var(--blue);font-weight:500}
+.tbtn:hover{background:var(--hover)}
+
+/* Map overlays */
+.temp{background:var(--card);color:var(--ink);border-radius:14px;padding:2px 8px;font:500 13px Roboto,sans-serif;box-shadow:var(--shadow);white-space:nowrap;display:inline-block;transform:translate(-50%,-50%)}
+.leaflet-container{font-family:Roboto,system-ui,sans-serif}
+.leaflet-tooltip{border-radius:8px;border:0;box-shadow:var(--shadow);background:var(--card);color:var(--ink);font-size:13px;padding:4px 10px}
+.leaflet-tooltip:before{display:none}
+.leaflet-control-attribution{font-size:11px;background:light-dark(rgba(255,255,255,.8),rgba(32,33,36,.8))!important;color:var(--sub)}
+.leaflet-control-attribution a{color:var(--blue)}
+
+#toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:1100;background:#323232;color:#fff;padding:12px 18px;border-radius:6px;box-shadow:var(--shadow);max-width:90vw;display:none}
+#toast.on{display:block}
+#loading{position:fixed;top:0;left:0;height:3px;background:var(--blue);z-index:1200;transition:width .3s,opacity .5s;width:0}
+
+@media (max-width:700px){
+  #top{flex-direction:column;gap:0}
+  #search{width:100%}
+  #chips{width:calc(100% + 24px);margin:0 -12px;padding:8px 12px}
+  #wx{top:114px}
+  #panel{top:auto;width:100%;height:62vh;border-radius:16px 16px 0 0;transform:translateY(105%)}
+  #panel.on{transform:none}
+  #phead{padding-top:22px}
+  #pclose{top:16px}
+  #radar{bottom:16px;left:12px;transform:none;width:calc(100% - 80px)}
+  #ctl{bottom:16px}
+  .zoom{display:none}
+}
+@media (prefers-reduced-motion:reduce){#panel{transition:none}}
+</style>
+</head>
+<body>
+<div id="loading"></div>
+<div id="map" role="application" aria-label="Map of London"></div>
+
+<div id="top">
+  <div id="search">
+    <div id="sbox">
+      <button class="ib" id="menu" aria-label="Line status and filters"><svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></button>
+      <input id="q" type="search" placeholder="Search stations" autocomplete="off" aria-label="Search stations">
+      <button class="ib" id="qgo" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
+    </div>
+    <div id="results" role="listbox"></div>
+  </div>
+  <div id="chips"></div>
+</div>
+
+<button id="wx" aria-label="Weather details"><span class="ico">…</span><span><b>--°</b><small>Loading weather</small></span></button>
+
+<div id="ctl">
+  <button class="fab" id="locate" aria-label="Show my location"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.99 8.99 0 0 0 13 3.06V1h-2v2.06A8.99 8.99 0 0 0 3.06 11H1v2h2.06A8.99 8.99 0 0 0 11 20.94V23h2v-2.06A8.99 8.99 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg></button>
+  <div class="zoom">
+    <button class="fab" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></button>
+    <button class="fab" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
+  </div>
+</div>
+
+<div id="radar">
+  <button class="ib" id="rplay" aria-label="Play rain radar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+  <input id="rslider" type="range" min="0" max="0" value="0" aria-label="Radar time">
+  <span id="rtime">Rain radar</span>
+</div>
+
+<aside id="panel" aria-live="polite">
+  <div id="phead"><h2></h2><p></p><button class="ib" id="pclose" aria-label="Close panel"><svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div>
+  <div id="pbody"></div>
+</aside>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const TFL = 'https://api.tfl.gov.uk';
+const MODES = ['tube','elizabeth-line','overground','dlr','tram'];
+const MODE_LABEL = {tube:'Tube','elizabeth-line':'Elizabeth line',overground:'Overground',dlr:'DLR',tram:'Tram'};
+const COLOURS = {
+  bakerloo:'#B36305',central:'#E32017',circle:'#FFD300',district:'#00782A','hammersmith-city':'#F3A9BB',
+  jubilee:'#A0A5A9',metropolitan:'#9B0056',northern:'#000000',piccadilly:'#003688',victoria:'#0098D4',
+  'waterloo-city':'#95CDBA',elizabeth:'#6950A1',dlr:'#00A4A7',tram:'#84B817','london-overground':'#EE7C0E',
+  liberty:'#61686B',lioness:'#FAA61A',mildmay:'#0077AD',suffragette:'#5BBD72',weaver:'#823A62',windrush:'#ED1B00'
+};
+const MODE_COLOUR = {tube:'#003688','elizabeth-line':'#6950A1',overground:'#EE7C0E',dlr:'#00A4A7',tram:'#84B817'};
+const CACHE_KEY = 'ldnmap.routes.v1', PREF_KEY = 'ldnmap.prefs.v1';
+const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light'
+          || document.documentElement.dataset.theme === 'dark';
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4500); };
+const progress = p => { const l = $('#loading'); l.style.opacity = p >= 1 ? 0 : 1; l.style.width = (p * 100) + '%'; };
+async function getJSON(url){
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(r.status + ' from ' + new URL(url).host);
+  return r.json();
+}
+const cleanName = n => String(n || '')
+  .replace(/ (Underground|DLR|Rail|Elizabeth line) Station$/i, '')
+  .replace(/ (Tram Stop|Station)$/i, '')
+  .replace(/ \(.*?Line\)$/i, '');
+
+// Preferences
+const prefs = Object.assign({modes:{tube:true,'elizabeth-line':false,overground:false,dlr:false,tram:false}, radar:true, temps:true, hidden:{}, disruptOnly:false}, store.get(PREF_KEY) || {});
+const savePrefs = () => store.set(PREF_KEY, prefs);
+
+// Map
+const map = L.map('map', {zoomControl:false, preferCanvas:true, minZoom:9, maxZoom:18, attributionControl:true})
+  .setView([51.5072, -0.1276], 12);
+L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/${dark ? 'dark_all' : 'voyager'}/{z}/{x}/{y}{r}.png`, {
+  subdomains:'abcd', maxZoom:19,
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> · Powered by <a href="https://tfl.gov.uk/info-for/open-data-users/">TfL Open Data</a> · Radar <a href="https://www.rainviewer.com/">RainViewer</a> · Weather <a href="https://open-meteo.com/">Open-Meteo</a>'
+}).addTo(map);
+map.createPane('radar').style.zIndex = 350;
+map.createPane('casing').style.zIndex = 405;
+map.createPane('lines').style.zIndex = 410;
+map.createPane('stations').style.zIndex = 420;
+map.createPane('temps').style.zIndex = 640;
+const lineRenderer = L.canvas({pane:'lines', padding:.3});
+const casingRenderer = L.canvas({pane:'casing', padding:.3});
+const stationRenderer = L.canvas({pane:'stations', padding:.3});
+
+$('#zin').onclick = () => map.zoomIn();
+$('#zout').onclick = () => map.zoomOut();
+let me;
+$('#locate').onclick = () => {
+  if (!navigator.geolocation) return toast('Location isn’t available in this browser');
+  navigator.geolocation.getCurrentPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude];
+    if (me) me.setLatLng(ll); else me = L.circleMarker(ll, {radius:8, color:'#fff', weight:3, fillColor:'#1a73e8', fillOpacity:1, pane:'temps'}).addTo(map);
+    map.flyTo(ll, 15);
+  }, () => toast('Couldn’t get your location'));
+};
+
+// ---------- TfL data ----------
+const lines = {};   // id -> {id,name,mode,colour,paths,layer,casing,status}
+const stations = {}; // key -> {key,name,lat,lon,ids:Set,lines:Set,marker}
+
+function addStation(sp, lineId){
+  const key = sp.topMostParentId || sp.stationId || sp.id;
+  let s = stations[key];
+  if (!s) s = stations[key] = {key, name:cleanName(sp.name), lat:sp.lat, lon:sp.lon, ids:new Set(), lines:new Set()};
+  s.ids.add(sp.id);
+  s.lines.add(lineId);
+}
+
+async function loadRoutes(list){
+  const cached = store.get(CACHE_KEY);
+  const fresh = cached && Date.now() - cached.t < 7 * 864e5 ? cached.d : {};
+  const out = {};
+  let done = 0;
+  const todo = list.filter(l => !fresh[l.id]);
+  // small concurrency to stay friendly with TfL's anonymous rate limit
+  const queue = [...todo];
+  const worker = async () => {
+    while (queue.length){
+      const l = queue.shift();
+      try {
+        const r = await getJSON(`${TFL}/Line/${encodeURIComponent(l.id)}/Route/Sequence/all?serviceTypes=Regular`);
+        out[l.id] = {
+          paths: (r.lineStrings || []).flatMap(s => JSON.parse(s)).map(seg => seg.map(([x,y]) => [+y.toFixed(5), +x.toFixed(5)])),
+          stops: (r.stopPointSequences || []).flatMap(q => q.stopPoint || []).map(p => ({id:p.id, name:p.name, lat:p.lat, lon:p.lon, stationId:p.stationId, topMostParentId:p.topMostParentId}))
+        };
+      } catch (e) { console.warn(l.id, e); }
+      progress(.3 + .7 * (++done / Math.max(todo.length,1)));
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  const all = Object.assign({}, fresh, out);
+  if (todo.length && Object.keys(out).length) store.set(CACHE_KEY, {t: cached && Object.keys(fresh).length ? cached.t : Date.now(), d: all});
+  return all;
+}
+
+function sev(st){
+  const s = Math.min(...(st || []).map(x => x.statusSeverity ?? 10));
+  if (s === 10 || s === 18 || s === 19 || !isFinite(s)) return 'ok';
+  if (s === 9 || s === 7 || s === 8 || s === 0 || s === 17) return 'warn';
+  return 'bad';
+}
+
+function drawLine(l){
+  if (!l.paths) return;
+  const weight = l.mode === 'tube' || l.mode === 'elizabeth-line' ? 4 : 3;
+  l.casing = L.polyline(l.paths, {renderer:casingRenderer, color: dark ? '#111' : '#fff', weight:weight + 3, opacity:.9, interactive:false});
+  l.layer = L.polyline(l.paths, {renderer:lineRenderer, color:l.colour, weight, opacity:.95, lineJoin:'round'});
+  l.layer.bindTooltip(() => `${esc(l.name)} · ${esc(statusText(l))}`, {sticky:true});
+  l.layer.on('click', () => showLine(l.id));
+}
+
+const statusText = l => (l.status || []).map(s => s.statusSeverityDescription).filter((v,i,a) => a.indexOf(v) === i).join(', ') || 'Status unknown';
+const lineVisible = l => prefs.modes[l.mode] && !prefs.hidden[l.id];
+
+function refreshLayers(){
+  const z = map.getZoom();
+  for (const l of Object.values(lines)){
+    if (!l.layer) continue;
+    const on = lineVisible(l);
+    const dim = prefs.disruptOnly && sev(l.status) === 'ok';
+    l.layer.setStyle({opacity: dim ? .18 : .95, dashArray: sev(l.status) === 'bad' ? '8 8' : null});
+    for (const lay of [l.casing, l.layer]) on ? lay.addTo(map) : lay.remove();
+  }
+  for (const s of Object.values(stations)){
+    const on = z >= 12 && [...s.lines].some(id => lines[id] && lineVisible(lines[id]));
+    if (on && !s.marker){
+      const inter = s.lines.size > 1;
+      s.marker = L.circleMarker([s.lat, s.lon], {renderer:stationRenderer, radius: inter ? 5 : 3.5, color: dark ? '#e8eaed' : '#202124', weight: inter ? 2 : 1.5, fillColor: dark ? '#202124' : '#fff', fillOpacity:1})
+        .bindTooltip(esc(s.name), {direction:'top', offset:[0,-4]})
+        .on('click', () => showStation(s.key));
+    }
+    if (s.marker) on ? s.marker.addTo(map) : s.marker.remove();
+  }
+  renderChips();
+}
+map.on('zoomend', refreshLayers);
+
+async function loadStatus(){
+  try {
+    const st = await getJSON(`${TFL}/Line/Mode/${MODES.join(',')}/Status`);
+    for (const x of st){
+      const l = lines[x.id] || (lines[x.id] = {id:x.id, name:x.name, mode:x.modeName, colour: COLOURS[x.id] || MODE_COLOUR[x.modeName] || '#666'});
+      l.status = x.lineStatuses;
+    }
+    lines._updated = new Date();
+    refreshLayers();
+    if (panelView === 'status') showStatus();
+    return st;
+  } catch (e) {
+    toast('Couldn’t load TfL line status (' + e.message + ')');
+    return [];
+  }
+}
+
+// ---------- Chips ----------
+const ICON = {
+  train:'<svg viewBox="0 0 24 24"><path d="M12 2c-4 0-8 .5-8 4v9.5A3.5 3.5 0 0 0 7.5 19L6 20.5v.5h12v-.5L16.5 19a3.5 3.5 0 0 0 3.5-3.5V6c0-3.5-3.58-4-8-4zM7.5 17a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3.5-7H6V6h5v4zm2 0V6h5v4h-5zm3.5 7a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>',
+  rain:'<svg viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+  temp:'<svg viewBox="0 0 24 24"><path d="M15 13V5a3 3 0 0 0-6 0v8a5 5 0 1 0 6 0zm-3-9a1 1 0 0 1 1 1v3h-2V5a1 1 0 0 1 1-1z"/></svg>',
+  warn:'<svg viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>'
+};
+function renderChips(){
+  const all = Object.values(lines).filter(l => l.id);
+  const bad = m => all.filter(l => l.mode === m && sev(l.status) !== 'ok').length;
+  const totalBad = all.filter(l => prefs.modes[l.mode] && sev(l.status) !== 'ok').length;
+  const chip = (id, on, label, icon, n) => `<button class="chip" data-c="${id}" aria-pressed="${!!on}">${icon || ''}${label}${n ? `<span class="badge">${n}</span>` : ''}</button>`;
+  $('#chips').innerHTML =
+    MODES.map(m => chip('mode:' + m, prefs.modes[m], m === 'tube' ? 'Tube lines' : MODE_LABEL[m], m === 'tube' ? ICON.train : `<span class="dot" style="background:${MODE_COLOUR[m]}"></span>`, prefs.modes[m] ? bad(m) : 0)).join('') +
+    chip('disrupt', prefs.disruptOnly, 'Disruptions', ICON.warn, totalBad) +
+    chip('radar', prefs.radar, 'Rain radar', ICON.rain) +
+    chip('temps', prefs.temps, 'Temperature', ICON.temp);
+}
+$('#chips').onclick = e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  const c = b.dataset.c;
+  if (c.startsWith('mode:')) prefs.modes[c.slice(5)] = !prefs.modes[c.slice(5)];
+  else if (c === 'disrupt') { prefs.disruptOnly = !prefs.disruptOnly; if (prefs.disruptOnly) showStatus(); }
+  else if (c === 'radar') { prefs.radar = !prefs.radar; setRadar(); }
+  else if (c === 'temps') { prefs.temps = !prefs.temps; setTemps(); }
+  savePrefs(); refreshLayers();
+};
+
+// ---------- Panel ----------
+let panelView = null, arrivalsTimer = null;
+function openPanel(title, sub, html, view){
+  panelView = view;
+  $('#phead h2').textContent = title;
+  $('#phead p').textContent = sub || '';
+  $('#pbody').innerHTML = html;
+  $('#panel').classList.add('on');
+}
+$('#pclose').onclick = () => { $('#panel').classList.remove('on'); panelView = null; clearInterval(arrivalsTimer); };
+$('#menu').onclick = () => panelView === 'status' ? $('#pclose').onclick() : showStatus();
+
+function lineRow(l){
+  const s = sev(l.status);
+  const reasons = (l.status || []).map(x => x.reason).filter(Boolean).filter((v,i,a) => a.indexOf(v) === i);
+  return `<label class="lrow"><input type="checkbox" data-l="${esc(l.id)}" ${prefs.hidden[l.id] ? '' : 'checked'} ${prefs.modes[l.mode] ? '' : 'disabled'}>
+    <span class="bar" style="background:${esc(l.colour)}"></span>
+    <span class="m"><span>${esc(l.name)}</span><small class="st ${s}">${esc(statusText(l))}</small>${reasons.length ? `<div class="reason">${esc(reasons[0])}</div>` : ''}</span></label>`;
+}
+function showStatus(){
+  clearInterval(arrivalsTimer);
+  const all = Object.values(lines).filter(l => l.id);
+  const groups = MODES.map(m => {
+    const ls = all.filter(l => l.mode === m).sort((a,b) => (sev(a.status) === 'ok') - (sev(b.status) === 'ok') || a.name.localeCompare(b.name));
+    if (!ls.length) return '';
+    return `<div class="sec"><h3>${MODE_LABEL[m]}${prefs.modes[m] ? '' : ' (turned off)'}</h3></div>${ls.map(lineRow).join('')}`;
+  }).join('');
+  const t = lines._updated ? lines._updated.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}) : '';
+  openPanel('Line status', t ? 'Live from TfL · updated ' + t : 'Loading…',
+    `<div class="toolbar"><button class="tbtn" data-a="all">Show all lines</button><button class="tbtn" data-a="bad">Only disrupted lines</button></div>${groups || '<p class="sec muted">No line data yet.</p>'}`, 'status');
+}
+$('#pbody').addEventListener('change', e => {
+  const id = e.target.dataset?.l; if (!id) return;
+  if (e.target.checked) delete prefs.hidden[id]; else prefs.hidden[id] = true;
+  savePrefs(); refreshLayers();
+});
+$('#pbody').addEventListener('click', e => {
+  const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+  const all = Object.values(lines).filter(l => l.id);
+  if (a === 'all') prefs.hidden = {};
+  if (a === 'bad') { prefs.hidden = {}; for (const l of all) if (sev(l.status) === 'ok') prefs.hidden[l.id] = true; }
+  if (a.startsWith('st:')) return showStation(a.slice(3));
+  savePrefs(); refreshLayers(); showStatus();
+});
+
+function showLine(id){
+  const l = lines[id]; if (!l) return;
+  const reasons = (l.status || []).map(x => x.reason).filter(Boolean).filter((v,i,a) => a.indexOf(v) === i);
+  const sts = Object.values(stations).filter(s => s.lines.has(id)).sort((a,b) => a.name.localeCompare(b.name));
+  clearInterval(arrivalsTimer);
+  openPanel(l.name, MODE_LABEL[l.mode] || l.mode,
+    `<div class="sec"><span class="pill" style="background:${esc(l.colour)}">${esc(l.name)}</span>
+      <div class="st ${sev(l.status)}" style="font-size:16px;margin-top:6px">${esc(statusText(l))}</div>
+      ${reasons.map(r => `<p class="reason">${esc(r)}</p>`).join('')}</div>
+     <div class="sec"><h3>${sts.length} stations</h3></div>
+     ${sts.map(s => `<button class="lrow" data-a="st:${esc(s.key)}"><span class="m">${esc(s.name)}</span></button>`).join('')}`, 'line');
+  if (l.layer) map.fitBounds(l.layer.getBounds(), {paddingTopLeft:[innerWidth > 700 ? 420 : 20, 80], paddingBottomRight:[20, 80]});
+}
+
+async function showStation(key){
+  const s = stations[key]; if (!s) return;
+  const ls = [...s.lines].map(id => lines[id]).filter(Boolean);
+  const pills = ls.map(l => `<span class="pill" style="background:${esc(l.colour)};${l.id === 'circle' || l.id === 'lioness' ? 'color:#000' : ''}">${esc(l.name)}</span>`).join('');
+  const sub = ls.map(l => MODE_LABEL[l.mode]).filter((v,i,a) => a.indexOf(v) === i).join(' · ');
+  openPanel(s.name, sub, `<div class="sec">${pills}</div><div class="sec"><h3>Live departures</h3></div><div id="arr"><p class="sec muted">Loading live arrivals…</p></div>`, 'station');
+  map.flyTo([s.lat, s.lon], Math.max(map.getZoom(), 15), {duration:.6});
+  const load = async () => {
+    try {
+      const res = (await Promise.all([...s.ids].map(id => getJSON(`${TFL}/StopPoint/${encodeURIComponent(id)}/Arrivals`).catch(() => [])))).flat();
+      const seen = new Set();
+      const arr = res.filter(a => !seen.has(a.vehicleId + a.platformName + a.lineId) && seen.add(a.vehicleId + a.platformName + a.lineId))
+        .sort((a,b) => a.timeToStation - b.timeToStation);
+      const box = $('#arr'); if (!box || panelView !== 'station') return;
+      if (!arr.length) { box.innerHTML = '<p class="sec muted">No live arrivals right now.</p>'; return; }
+      const byPlat = {};
+      for (const a of arr) (byPlat[a.platformName || 'Platform'] ||= []).push(a);
+      box.innerHTML = Object.entries(byPlat).sort(([a],[b]) => a.localeCompare(b, 'en', {numeric:true})).map(([p, list]) =>
+        `<div class="sec"><h3>${esc(p)}</h3></div>` + list.slice(0, 4).map(a => {
+          const m = Math.floor(a.timeToStation / 60);
+          const col = COLOURS[a.lineId] || '#666';
+          return `<div class="row"><span class="bar" style="background:${esc(col)}"></span>
+            <span class="m">${esc(cleanName(a.destinationName || a.towards || 'Check front of train'))}<small>${esc(a.lineName)}${a.currentLocation ? ' · ' + esc(a.currentLocation) : ''}</small></span>
+            <span class="t">${m < 1 ? 'Due' : m + ' min'}</span></div>`;
+        }).join('')).join('') +
+        `<p class="sec muted">Updated ${new Date().toLocaleTimeString('en-GB')} · refreshes every 30 seconds</p>`;
+    } catch (e) {
+      const box = $('#arr'); if (box) box.innerHTML = `<p class="sec muted">Couldn’t load arrivals (${esc(e.message)}).</p>`;
+    }
+  };
+  clearInterval(arrivalsTimer);
+  await load();
+  arrivalsTimer = setInterval(() => panelView === 'station' ? load() : clearInterval(arrivalsTimer), 30000);
+}
+
+// ---------- Search ----------
+let hits = [], sel = -1;
+function runSearch(){
+  const q = $('#q').value.trim().toLowerCase();
+  const r = $('#results');
+  if (!q) { r.classList.remove('on'); return; }
+  hits = Object.values(stations).filter(s => s.name.toLowerCase().includes(q))
+    .sort((a,b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q) || a.name.localeCompare(b.name)).slice(0, 8);
+  const lineHits = Object.values(lines).filter(l => l.id && l.name.toLowerCase().includes(q)).slice(0, 3);
+  sel = -1;
+  r.innerHTML = lineHits.map(l => `<button data-line="${esc(l.id)}"><span class="dot" style="background:${esc(l.colour)}"></span><span>${esc(l.name)}<small>${esc(MODE_LABEL[l.mode] || '')} line · ${esc(statusText(l))}</small></span></button>`).join('') +
+    hits.map(s => `<button data-st="${esc(s.key)}"><span class="dots">${[...s.lines].slice(0,4).map(id => `<span class="dot" style="background:${esc(lines[id]?.colour || '#666')}"></span>`).join('')}</span><span>${esc(s.name)}<small>${[...s.lines].map(id => esc(lines[id]?.name || id)).join(', ')}</small></span></button>`).join('') ||
+    '<p class="sec muted">No stations found</p>';
+  r.classList.add('on');
+}
+$('#q').addEventListener('input', runSearch);
+$('#q').addEventListener('keydown', e => {
+  const bs = [...$('#results').querySelectorAll('button')];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length; bs.forEach((b,i) => b.classList.toggle('sel', i === sel)); }
+  if (e.key === 'Enter') (bs[sel] || bs[0])?.click();
+  if (e.key === 'Escape') $('#results').classList.remove('on');
+});
+$('#qgo').onclick = () => { runSearch(); $('#results button')?.click(); };
+$('#results').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('#results').classList.remove('on');
+  if (b.dataset.st) { const s = stations[b.dataset.st]; $('#q').value = s.name; for (const id of s.lines) { const l = lines[id]; if (l && !prefs.modes[l.mode]) { prefs.modes[l.mode] = true; } } savePrefs(); refreshLayers(); showStation(b.dataset.st); }
+  if (b.dataset.line) { const l = lines[b.dataset.line]; $('#q').value = l.name; prefs.modes[l.mode] = true; delete prefs.hidden[l.id]; savePrefs(); refreshLayers(); showLine(l.id); }
+};
+document.addEventListener('click', e => { if (!e.target.closest('#search')) $('#results').classList.remove('on'); });
+
+// ---------- Weather: radar ----------
+let frames = [], frameLayers = [], fi = 0, playing = null;
+async function loadRadar(){
+  try {
+    const d = await getJSON('https://api.rainviewer.com/public/weather-maps.json');
+    frames = [...(d.radar?.past || []), ...(d.radar?.nowcast || [])];
+    frameLayers.forEach(l => l.remove());
+    frameLayers = frames.map(f => L.tileLayer(`${d.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, {pane:'radar', opacity:0, maxNativeZoom:7, maxZoom:19, tileSize:256}));
+    const nowcastStart = d.radar?.past?.length ?? frames.length;
+    frames.forEach((f, i) => f.forecast = i >= nowcastStart);
+    $('#rslider').max = Math.max(frames.length - 1, 0);
+    fi = Math.max(nowcastStart - 1, 0);
+    setRadar();
+  } catch (e) { toast('Couldn’t load rain radar (' + e.message + ')'); }
+}
+function showFrame(i){
+  if (!frames.length) return;
+  fi = (i + frames.length) % frames.length;
+  frameLayers.forEach((l, j) => {
+    if (j === fi && prefs.radar) { if (!map.hasLayer(l)) l.addTo(map); l.setOpacity(.6); }
+    else if (map.hasLayer(l)) l.setOpacity(0);
+  });
+  // preload the next frame so animation is smooth
+  const nx = frameLayers[(fi + 1) % frameLayers.length];
+  if (prefs.radar && nx && !map.hasLayer(nx)) nx.addTo(map);
+  $('#rslider').value = fi;
+  const f = frames[fi];
+  $('#rtime').textContent = new Date(f.time * 1000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}) + (f.forecast ? ' forecast' : '');
+}
+function setRadar(){
+  $('#radar').hidden = !prefs.radar;
+  if (!prefs.radar) { frameLayers.forEach(l => l.remove()); stopPlay(); return; }
+  showFrame(fi);
+}
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+function stopPlay(){ clearInterval(playing); playing = null; $('#rplay').innerHTML = PLAY; $('#rplay').ariaLabel = 'Play rain radar'; }
+$('#rplay').onclick = () => {
+  if (playing) return stopPlay();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return showFrame(fi + 1);
+  playing = setInterval(() => showFrame(fi + 1), 600);
+  $('#rplay').innerHTML = PAUSE; $('#rplay').ariaLabel = 'Pause rain radar';
+};
+$('#rslider').oninput = e => { stopPlay(); showFrame(+e.target.value); };
+
+// ---------- Weather: temperatures + forecast ----------
+const PLACES = [['Central',51.5072,-0.1276],['Camden',51.539,-0.1426],['Hackney',51.545,-0.0553],['Stratford',51.5413,-0.0032],['Greenwich',51.4826,-0.0077],['Brixton',51.4613,-0.1156],['Wimbledon',51.4214,-0.2064],['Richmond',51.4613,-0.3037],['Ealing',51.513,-0.3089],['Harrow',51.5806,-0.3420],['Barnet',51.6252,-0.1517],['Walthamstow',51.5886,-0.0118],['Romford',51.5768,0.1801],['Croydon',51.3762,-0.0982],['Bromley',51.4039,0.0198],['Heathrow',51.47,-0.4543],['Canary Wharf',51.5054,-0.0235],['Uxbridge',51.5461,-0.4787]];
+const WMO = c => c === 0 ? ['☀️','Clear'] : c <= 2 ? ['🌤️','Partly cloudy'] : c === 3 ? ['☁️','Overcast'] : c <= 48 ? ['🌫️','Fog'] : c <= 57 ? ['🌦️','Drizzle'] : c <= 67 ? ['🌧️','Rain'] : c <= 77 ? ['🌨️','Snow'] : c <= 82 ? ['🌧️','Showers'] : c <= 86 ? ['🌨️','Snow showers'] : ['⛈️','Thunderstorm'];
+const tempLayer = L.layerGroup();
+let forecast = null;
+async function loadWeather(){
+  try {
+    const lat = PLACES.map(p => p[1]).join(','), lon = PLACES.map(p => p[2]).join(',');
+    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m,apparent_temperature,precipitation&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=12&timezone=Europe%2FLondon&wind_speed_unit=mph`);
+    const arr = Array.isArray(d) ? d : [d];
+    tempLayer.clearLayers();
+    arr.forEach((w, i) => {
+      const [name, la, lo] = PLACES[i];
+      const [ic] = WMO(w.current.weather_code);
+      L.marker([la, lo], {pane:'temps', interactive:true, keyboard:false, icon:L.divIcon({className:'', iconSize:[0,0], html:`<span class="temp">${ic} ${Math.round(w.current.temperature_2m)}°</span>`})})
+        .bindTooltip(`${esc(name)}: ${esc(WMO(w.current.weather_code)[1])}, wind ${Math.round(w.current.wind_speed_10m)} mph`)
+        .addTo(tempLayer);
+    });
+    forecast = arr[0];
+    const c = forecast.current, [ic, txt] = WMO(c.weather_code);
+    $('#wx').innerHTML = `<span class="ico">${ic}</span><span><b>${Math.round(c.temperature_2m)}°C</b><small>${esc(txt)} · London</small></span>`;
+    setTemps();
+    if (panelView === 'weather') showWeather();
+  } catch (e) { $('#wx small').textContent = 'Weather unavailable'; toast('Couldn’t load weather (' + e.message + ')'); }
+}
+function setTemps(){ prefs.temps ? tempLayer.addTo(map) : tempLayer.remove(); }
+function showWeather(){
+  if (!forecast) return;
+  clearInterval(arrivalsTimer);
+  const c = forecast.current, h = forecast.hourly, [ic, txt] = WMO(c.weather_code);
+  const hrs = h.time.slice(0, 12).map((t, i) => ({t:t.slice(11,13), temp:h.temperature_2m[i], p:h.precipitation_probability[i] ?? 0, ic:WMO(h.weather_code[i])[0]}));
+  openPanel('Weather in London', 'Live from Open-Meteo',
+    `<div class="sec" style="display:flex;gap:16px;align-items:center"><span style="font-size:52px">${ic}</span>
+       <div><div style="font-size:44px;line-height:1">${Math.round(c.temperature_2m)}°C</div><div class="muted">${esc(txt)} · feels like ${Math.round(c.apparent_temperature)}°</div>
+       <div class="muted">Wind ${Math.round(c.wind_speed_10m)} mph · rain now ${c.precipitation} mm</div></div></div>
+     <div class="sec"><h3>Next 12 hours</h3>
+       <div class="hours">${hrs.map(x => `<div>${x.ic}<br>${Math.round(x.temp)}°</div>`).join('')}</div>
+       <div class="hours" style="margin-top:8px">${hrs.map(x => `<div class="rc"><div><div class="rb" style="height:${Math.max(2, x.p * .6)}px"></div></div></div>`).join('')}</div>
+       <div class="hours muted">${hrs.map(x => `<div>${x.p}%</div>`).join('')}</div>
+       <div class="hours" style="margin-top:4px">${hrs.map(x => `<div class="muted">${x.t}</div>`).join('')}</div>
+       <p class="muted" style="font-size:12px">Bars show the chance of rain each hour.</p></div>
+     <div class="sec"><h3>Across London now</h3></div>
+     <p class="sec muted">Turn on the Temperature chip to see readings for ${PLACES.length} areas on the map, and Rain radar for live rain.</p>`, 'weather');
+}
+$('#wx').onclick = () => panelView === 'weather' ? $('#pclose').onclick() : showWeather();
+
+// ---------- Boot ----------
+(async () => {
+  renderChips();
+  progress(.1);
+  loadRadar();
+  loadWeather();
+  const st = await loadStatus();
+  progress(.3);
+  if (!st.length) { progress(1); return; }
+  const routes = await loadRoutes(st.map(x => ({id:x.id})));
+  for (const [id, r] of Object.entries(routes)){
+    const l = lines[id]; if (!l) continue;
+    l.paths = r.paths;
+    for (const sp of r.stops) addStation(sp, id);
+    drawLine(l);
+  }
+  progress(1);
+  refreshLayers();
+  setInterval(loadStatus, 60000);
+  setInterval(loadRadar, 5 * 60000);
+  setInterval(loadWeather, 10 * 60000);
+})();
+}
+</script>
+</body>
+</html>
