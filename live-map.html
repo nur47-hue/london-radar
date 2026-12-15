@@ -322,7 +322,7 @@ async function loadNetwork(ids){
 function buildNetwork(data){
   for (const [id, seqs] of Object.entries(data)){
     const l = lines[id]; if (!l) continue;
-    l.seqs = []; l.adj = new Map(); l.byStation = new Map();
+    l.seqs = []; l.adj = new Map(); l.byStation = new Map(); l.byName = new Map();
     for (const seq of seqs){
       const ids = [];
       for (const p of seq){
@@ -330,6 +330,7 @@ function buildNetwork(data){
         const s = stations[p.st] || (stations[p.st] = {key:p.st, name:cleanName(p.n), lat:p.la, lon:p.lo, ids:new Set(), lines:new Set()});
         s.ids.add(p.id); s.lines.add(id);
         l.byStation.set(p.st, p.id);
+        l.byName.set(cleanName(p.n).toLowerCase(), p.id);
         if (!l.adj.has(p.id)) l.adj.set(p.id, new Set());
         ids.push(p.id);
       }
@@ -343,7 +344,9 @@ function buildNetwork(data){
         const e = edges.get(k) || (edges.set(k, {a: sa < sb ? sa : sb, b: sa < sb ? sb : sa, lines:[]}), edges.get(k));
         if (!e.lines.includes(id)) e.lines.push(id);
       }
-      l.seqs.push(ids);
+      // drop repeats of the same station so paths stay clean
+      const clean = ids.filter((n, i) => i === 0 || nodes[n].st !== nodes[ids[i-1]].st);
+      if (clean.length > 1) l.seqs.push(clean);
     }
   }
   // Fixed order so shared sections always stack the same way
@@ -358,11 +361,13 @@ function buildNetwork(data){
 const trains = new Map(); // key -> train
 let lastFetch = 0, selTrain = null;
 
-function nodeFor(l, naptan){
-  if (!naptan) return null;
-  if (l.adj.has(naptan)) return naptan;
-  const st = nodes[naptan]?.st || naptan;
-  return l.byStation.get(st) || null;
+function nodeFor(l, naptan, name){
+  if (naptan){
+    if (l.adj.has(naptan)) return naptan;
+    const st = nodes[naptan]?.st || naptan;
+    if (l.byStation.has(st)) return l.byStation.get(st);
+  }
+  return name ? l.byName.get(cleanName(name).toLowerCase()) || null : null;
 }
 function bfs(l, a, b){
   if (a === b) return [a];
@@ -392,55 +397,73 @@ function straightest(l, at, from, avoid){
   return best;
 }
 
+let predCount = 0, trainErr = '';
+async function fetchArrivals(ids){
+  // One request per group of lines; if a group fails, try its lines one by one
+  const chunks = []; for (let i = 0; i < ids.length; i += 5) chunks.push(ids.slice(i, i + 5));
+  let errs = 0, last = '';
+  const parts = await Promise.all(chunks.map(async c => {
+    try { return await getJSON(`${TFL}/Line/${c.join(',')}/Arrivals`); }
+    catch (e) {
+      return (await Promise.all(c.map(id => getJSON(`${TFL}/Line/${id}/Arrivals`).catch(e2 => { errs++; last = e2.message; return []; })))).flat();
+    }
+  }));
+  trainErr = errs ? last : '';
+  return parts.flat();
+}
 async function loadTrains(){
   if (!netReady || !prefs.trains) return;
   const ids = Object.values(lines).filter(l => l.adj && lineVisible(l)).map(l => l.id);
   if (!ids.length) { trains.clear(); updateLive(); return; }
-  const chunks = []; for (let i = 0; i < ids.length; i += 6) chunks.push(ids.slice(i, i + 6));
-  let preds = [];
+  let preds;
+  try { preds = await fetchArrivals(ids); }
+  catch (e) { trainErr = e.message; updateLive(); return; }
   try {
-    preds = (await Promise.all(chunks.map(c => getJSON(`${TFL}/Line/${c.join(',')}/Arrivals`)))).flat();
-  } catch (e) { $('#tupd').textContent = 'Couldn’t update (' + e.message + ')'; return; }
-  const now = Date.now();
-  lastFetch = now;
-  const groups = new Map();
-  for (const p of preds){
-    if (!p.vehicleId || !lines[p.lineId]?.adj) continue;
-    const k = p.lineId + '|' + p.vehicleId;
-    (groups.get(k) || groups.set(k, []).get(k)).push(p);
-  }
-  const seen = new Set();
-  for (const [k, g] of groups){
-    g.sort((a, b) => a.timeToStation - b.timeToStation);
-    const l = lines[g[0].lineId];
-    const S = nodeFor(l, g[0].naptanId); if (!S) continue;
-    // Which way is it going? The next predicted stop, or else its destination
-    let fwd = null;
-    const nextOther = g.find(p => nodeFor(l, p.naptanId) && nodeFor(l, p.naptanId) !== S);
-    const target = nextOther ? nodeFor(l, nextOther.naptanId) : nodeFor(l, g[0].destinationNaptanId);
-    if (target && target !== S) { const path = bfs(l, S, target); if (path && path.length > 1) fwd = path[1]; }
-    // Walk backwards from the next station to get the stretch of track it is on
-    const back = [];
-    let cur = S, came = fwd;
-    for (let i = 0; i < 4; i++){
-      const nx = came ? straightest(l, cur, came, came) : (l.adj.get(cur)?.size === 1 ? [...l.adj.get(cur)][0] : null);
-      if (!nx || back.includes(nx)) break;
-      back.push(nx); came = cur; cur = nx;
+    const now = Date.now();
+    lastFetch = now; predCount = preds.length;
+    // Group predictions by train. If TfL gives no train number, treat the soonest
+    // arrival at each platform as one approaching train.
+    const groups = new Map();
+    for (const p of preds){
+      const l = lines[p.lineId]; if (!l?.adj) continue;
+      const vid = String(p.vehicleId || '').trim();
+      const k = vid && vid !== '000' ? p.lineId + '|' + vid : p.lineId + '|@' + (p.naptanId || p.stationName) + '|' + (p.platformName || p.direction || '');
+      (groups.get(k) || groups.set(k, []).get(k)).push(p);
     }
-    // straightest() measured direction from `came`; for the first step we want the side opposite fwd
-    const t = trains.get(k) || {key:k, disp:null};
-    Object.assign(t, {line:l.id, mode:l.mode, vid:g[0].vehicleId, S, fwd, back, arriveAt: now + g[0].timeToStation * 1000,
-      dest: nodes[nodeFor(l, g[0].destinationNaptanId)]?.name || cleanName(g[0].destinationName || g[0].towards || ''), towards: g[0].towards, loc: g[0].currentLocation, plat: g[0].platformName,
-      preds: g.slice(0, 12).map(p => ({id:p.naptanId, name:nodes[nodeFor(l, p.naptanId)]?.name || cleanName(p.stationName), at: now + p.timeToStation * 1000}))});
-    trains.set(k, t); seen.add(k);
-  }
-  for (const k of [...trains.keys()]) if (!seen.has(k)) trains.delete(k);
+    const seen = new Set();
+    for (const [k, g] of groups){
+      g.sort((a, b) => a.timeToStation - b.timeToStation);
+      const l = lines[g[0].lineId];
+      const S = nodeFor(l, g[0].naptanId, g[0].stationName); if (!S) continue;
+      // Which way is it going? The next predicted stop, or else its destination
+      let fwd = null;
+      const nextOther = g.find(p => { const n = nodeFor(l, p.naptanId, p.stationName); return n && n !== S; });
+      const target = nextOther ? nodeFor(l, nextOther.naptanId, nextOther.stationName) : nodeFor(l, g[0].destinationNaptanId, g[0].destinationName);
+      if (target && target !== S) { const path = bfs(l, S, target); if (path && path.length > 1) fwd = path[1]; }
+      // Walk backwards from the next station to get the stretch of track it is on
+      const back = [];
+      let cur = S, came = fwd;
+      for (let i = 0; i < 4; i++){
+        const nx = came ? straightest(l, cur, came, came) : (l.adj.get(cur)?.size === 1 ? [...l.adj.get(cur)][0] : null);
+        if (!nx || back.includes(nx) || nx === S) break;
+        back.push(nx); came = cur; cur = nx;
+      }
+      const t = trains.get(k) || {key:k, disp:null};
+      Object.assign(t, {line:l.id, mode:l.mode, vid:k.includes('|@') ? '' : g[0].vehicleId, S, fwd, back, arriveAt: now + g[0].timeToStation * 1000,
+        dest: nodes[nodeFor(l, g[0].destinationNaptanId, g[0].destinationName)]?.name || cleanName(g[0].destinationName || g[0].towards || ''), loc: g[0].currentLocation, plat: g[0].platformName,
+        preds: g.slice(0, 12).map(p => ({id:p.naptanId, name:nodes[nodeFor(l, p.naptanId, p.stationName)]?.name || cleanName(p.stationName), at: now + p.timeToStation * 1000}))});
+      trains.set(k, t); seen.add(k);
+    }
+    for (const k of [...trains.keys()]) if (!seen.has(k)) trains.delete(k);
+  } catch (e) { console.error(e); trainErr = 'placing trains: ' + e.message; }
   updateLive();
   if (panelView === 'train') showTrain(selTrain, true);
 }
 function updateLive(){
   $('#tcount').textContent = prefs.trains ? trains.size : '–';
-  $('#tupd').textContent = prefs.trains ? (lastFetch ? 'Updated ' + new Date(lastFetch).toLocaleTimeString('en-GB') : 'Loading…') : 'Trains hidden';
+  $('#tupd').textContent = !prefs.trains ? 'Trains hidden'
+    : trainErr ? 'Problem: ' + trainErr
+    : lastFetch ? `Updated ${new Date(lastFetch).toLocaleTimeString('en-GB')} · ${predCount.toLocaleString('en-GB')} predictions` : 'Loading…';
 }
 
 // Where should a train be right now? Returns {a,b,f}: fraction f of the way from node a to node b
@@ -512,67 +535,122 @@ function layout(){
   }
 }
 
+// Point for a line at a station, shifted sideways to its own lane where lines share track.
+// The shift is the average of the lanes on the track either side, so lanes join up smoothly.
+function vtx(l, n, prev, next, w){
+  const st = nodes[n].st, P = pts[st];
+  if (!P) return null;
+  let ox = 0, oy = 0, c = 0;
+  for (const m of [prev, next]){
+    if (!m) continue;
+    const ms = nodes[m].st; if (ms === st) continue;
+    const o = edgeOffset(st, ms, l.id, w); ox += o.x; oy += o.y; c++;
+  }
+  return c ? {x:P.x + ox / c, y:P.y + oy / c} : {x:P.x, y:P.y};
+}
+// Catmull-Rom control points between q1 and q2, given the points either side (q0, q3)
+function ctrl(q0, q1, q2, q3){
+  // keep curves from overshooting when stations are unevenly spaced
+  const d12 = Math.hypot(q2.x - q1.x, q2.y - q1.y);
+  const lim = (vx, vy) => { const d = Math.hypot(vx, vy) || 1, m = Math.min(d, d12 * 1.2); return [vx / d * m, vy / d * m]; };
+  const [ax, ay] = lim(q2.x - q0.x, q2.y - q0.y), [bx, by] = lim(q3.x - q1.x, q3.y - q1.y);
+  return [{x:q1.x + ax / 6, y:q1.y + ay / 6}, {x:q2.x - bx / 6, y:q2.y - by / 6}];
+}
+function bez(p0, c1, c2, p1, t){
+  const u = 1 - t;
+  return {x:u*u*u*p0.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*p1.x, y:u*u*u*p0.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*p1.y};
+}
+// Where a train sits on the curve between node a and node b, fraction f of the way, and which way it faces
+function trackPoint(l, a, b, f, w){
+  const prev = straightest(l, a, b, b), next = straightest(l, b, a, a);
+  const qa = vtx(l, a, prev, b, w), qb = vtx(l, b, a, next, w);
+  if (!qa || !qb) return null;
+  const q0 = prev ? vtx(l, prev, null, a, w) || qa : qa, q3 = next ? vtx(l, next, b, null, w) || qb : qb;
+  const [c1, c2] = ctrl(q0, qa, qb, q3);
+  const p = bez(qa, c1, c2, qb, f), p2 = bez(qa, c1, c2, qb, Math.min(1, f + .02)), p1 = bez(qa, c1, c2, qb, Math.max(0, f - .02));
+  return {x:p.x, y:p.y, ang:Math.atan2(p2.y - p1.y, p2.x - p1.x)};
+}
+function pill(x, y, len, h){
+  const r = h / 2;
+  cx.beginPath();
+  cx.moveTo(x - len / 2 + r, y - r); cx.lineTo(x + len / 2 - r, y - r);
+  cx.arc(x + len / 2 - r, y, r, -Math.PI / 2, Math.PI / 2);
+  cx.lineTo(x - len / 2 + r, y + r);
+  cx.arc(x - len / 2 + r, y, r, Math.PI / 2, Math.PI * 1.5);
+  cx.closePath();
+}
+
 function draw(){
   const size = map.getSize(), z = map.getZoom(), w = lw(), dark = isDark();
   cx.clearRect(0, 0, size.x, size.y);
   if (!netReady) return;
-  // Thames
-  const mpp = 156543 * Math.cos(51.5 * Math.PI / 180) / 2 ** z;
   cx.lineJoin = cx.lineCap = 'round';
+
+  // Thames, smoothed the same way
+  const mpp = 156543 * Math.cos(51.5 * Math.PI / 180) / 2 ** z;
   cx.strokeStyle = dark ? '#16314d' : '#cfe8f7';
   cx.lineWidth = Math.max(4, 260 / mpp);
-  cx.beginPath();
-  THAMES.forEach(([la, lo], i) => { const p = map.latLngToContainerPoint([la, lo]); i ? cx.lineTo(p.x, p.y) : cx.moveTo(p.x, p.y); });
+  const tq = THAMES.map(([la, lo]) => map.latLngToContainerPoint([la, lo]));
+  cx.beginPath(); cx.moveTo(tq[0].x, tq[0].y);
+  for (let i = 0; i < tq.length - 1; i++){
+    const [c1, c2] = ctrl(tq[i - 1] || tq[i], tq[i], tq[i + 1], tq[i + 2] || tq[i + 1]);
+    cx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, tq[i + 1].x, tq[i + 1].y);
+  }
   cx.stroke();
 
-  // Lines, side by side where they share track
+  // Lines: each route drawn as one smooth curve through its stations
   cx.lineWidth = w;
-  for (const e of edges.values()){
-    const vis = e.lines.filter(id => lineVisible(lines[id]));
-    if (!vis.length) continue;
-    const A = pts[e.a], B = pts[e.b];
-    const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
-    vis.forEach((id, i) => {
-      const l = lines[id], off = (i - (vis.length - 1) / 2) * w;
-      cx.globalAlpha = prefs.disruptOnly && sev(l.status) === 'ok' ? .15 : 1;
-      cx.strokeStyle = lineColour(l);
-      cx.setLineDash(sev(l.status) === 'bad' ? [w * 2, w * 1.5] : []);
-      cx.beginPath(); cx.moveTo(A.x + nx * off, A.y + ny * off); cx.lineTo(B.x + nx * off, B.y + ny * off); cx.stroke();
-    });
+  const drawn = new Set();
+  const order = Object.keys(COLOURS);
+  const vis = Object.values(lines).filter(l => l.seqs && lineVisible(l)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  for (const l of vis){
+    cx.globalAlpha = prefs.disruptOnly && sev(l.status) === 'ok' ? .15 : 1;
+    cx.strokeStyle = lineColour(l);
+    cx.setLineDash(sev(l.status) === 'bad' ? [w * 2, w * 1.5] : []);
+    for (const seq of l.seqs){
+      const key = l.id + ':' + seq.join(','), rkey = l.id + ':' + [...seq].reverse().join(',');
+      if (drawn.has(key) || drawn.has(rkey)) continue;
+      drawn.add(key);
+      const q = seq.map((n, i) => vtx(l, n, seq[i - 1], seq[i + 1], w));
+      if (q.some(v => !v)) continue;
+      cx.beginPath(); cx.moveTo(q[0].x, q[0].y);
+      for (let i = 0; i < q.length - 1; i++){
+        const [c1, c2] = ctrl(q[i - 1] || q[i], q[i], q[i + 1], q[i + 2] || q[i + 1]);
+        cx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, q[i + 1].x, q[i + 1].y);
+      }
+      cx.stroke();
+    }
   }
   cx.setLineDash([]); cx.globalAlpha = 1;
 
   // Stations: ticks for single-line stops, white circles for interchanges
   stationHits = [];
   for (const s of Object.values(stations)){
-    const vis = [...s.lines].filter(id => lineVisible(lines[id]));
-    if (!vis.length) continue;
+    const vl = [...s.lines].filter(id => lineVisible(lines[id]));
+    if (!vl.length) continue;
     const p = pts[s.key];
-    if (p.x < -20 || p.y < -20 || p.x > size.x + 20 || p.y > size.y + 20) continue;
-    if (vis.length > 1){
-      const r = Math.max(w * 1.3, Math.min(vis.length, 4) * w / 2 + 2);
+    if (!p || p.x < -20 || p.y < -20 || p.x > size.x + 20 || p.y > size.y + 20) continue;
+    if (vl.length > 1){
+      const r = Math.max(w * 1.3, Math.min(vl.length, 4) * w / 2 + 2);
       cx.beginPath(); cx.arc(p.x, p.y, r, 0, 7);
       cx.fillStyle = dark ? '#0e1116' : '#fff'; cx.fill();
       cx.lineWidth = Math.max(1.5, w * .45); cx.strokeStyle = dark ? '#eef0f6' : '#0b0c2a'; cx.stroke();
       stationHits.push({s, x:p.x, y:p.y, r:r + 4});
     } else if (z >= 11){
-      const l = lines[vis[0]], nb = [...(l.adj.get(l.byStation.get(s.key)) || [])].map(n => pts[nodes[n].st]).filter(Boolean);
-      let dx = 0, dy = 0;
-      for (const q of nb){ const ex = q.x - p.x, ey = q.y - p.y, d = Math.hypot(ex, ey) || 1; if (dx * ex + dy * ey < 0) { dx -= ex / d; dy -= ey / d; } else { dx += ex / d; dy += ey / d; } }
-      const d = Math.hypot(dx, dy) || 1, tx = -dy / d, ty = dx / d, len = w * 1.4;
-      const o = nb[0] ? edgeOffset(s.key, nodes[[...l.adj.get(l.byStation.get(s.key))][0]].st, l.id, w) : {x:0, y:0};
+      const l = lines[vl[0]], n = l.byStation.get(s.key), nb = [...(l.adj.get(n) || [])];
+      const tp = trackPoint(l, nb[0] || n, n, 1, w) || {x:p.x, y:p.y, ang:0};
+      const len = w * 1.4, tx = Math.cos(tp.ang + Math.PI / 2), ty = Math.sin(tp.ang + Math.PI / 2);
       cx.strokeStyle = lineColour(l); cx.lineWidth = w * .9; cx.lineCap = 'butt';
-      cx.beginPath(); cx.moveTo(p.x + o.x, p.y + o.y); cx.lineTo(p.x + o.x + tx * len, p.y + o.y + ty * len); cx.stroke();
+      cx.beginPath(); cx.moveTo(tp.x, tp.y); cx.lineTo(tp.x + tx * len, tp.y + ty * len); cx.stroke();
       cx.lineCap = 'round';
       stationHits.push({s, x:p.x, y:p.y, r:Math.max(8, len + 2)});
     }
   }
 
   // Station names
-  cx.textBaseline = 'alphabetic';
   const fam = getComputedStyle(document.body).fontFamily;
+  cx.font = `${z >= 14 ? 14 : 12}px ${fam}`;
   for (const b of labelBoxes){
-    cx.font = `${z >= 14 ? 14 : 12}px ${fam}`;
     cx.lineWidth = 3.5; cx.strokeStyle = dark ? '#0e1116' : '#fff'; cx.strokeText(b.text, b.x, b.y);
     cx.fillStyle = dark ? '#dfe5ff' : '#10069F'; cx.fillText(b.text, b.x, b.y);
   }
@@ -582,28 +660,32 @@ function draw(){
   if (prefs.trains){
     const now = Date.now(), L2 = Math.max(13, w * 3.2), H = Math.max(7, w * 1.7);
     for (const t of trains.values()){
-      const l = lines[t.line]; if (!lineVisible(l)) continue;
-      const pos = trainPos(t, now);
-      const A = nodes[pos.a], B = nodes[pos.b];
-      const lat = A.lat + (B.lat - A.lat) * pos.f, lon = A.lon + (B.lon - A.lon) * pos.f;
-      // ease towards the new estimate after each refresh rather than jumping
-      if (!t.disp) t.disp = {lat, lon};
-      else { t.disp.lat += (lat - t.disp.lat) * .08; t.disp.lon += (lon - t.disp.lon) * .08; }
-      const p = map.latLngToContainerPoint([t.disp.lat, t.disp.lon]);
-      if (p.x < -20 || p.y < -20 || p.x > size.x + 20 || p.y > size.y + 20) continue;
-      const pa = pts[A.st], pb = pts[B.st];
-      const o = A.st !== B.st ? edgeOffset(A.st, B.st, l.id, w) : {x:0, y:0};
-      const ang = pa && pb && A.st !== B.st ? Math.atan2(pb.y - pa.y, pb.x - pa.x) : (t.ang ?? 0);
-      t.ang = ang;
-      const x = p.x + o.x, y = p.y + o.y;
-      cx.save(); cx.translate(x, y); cx.rotate(ang);
-      cx.beginPath(); cx.roundRect(-L2 / 2, -H / 2, L2, H, H / 2);
-      cx.fillStyle = lineColour(l); cx.fill();
-      cx.lineWidth = t === selTrain ? 3 : 1.5; cx.strokeStyle = t === selTrain ? '#FFD300' : (dark ? '#0e1116' : '#fff'); cx.stroke();
-      // nose shows direction of travel
-      cx.beginPath(); cx.arc(L2 / 2 - H / 2, 0, H / 4, 0, 7); cx.fillStyle = dark ? '#0e1116' : '#fff'; cx.fill();
-      cx.restore();
-      trainHits.push({t, x, y, r:Math.max(10, L2 / 2 + 2)});
+      try {
+        const l = lines[t.line]; if (!lineVisible(l)) continue;
+        const pos = trainPos(t, now);
+        let tp;
+        if (pos.a === pos.b){
+          const nb = t.fwd || [...(l.adj.get(pos.a) || [])][0];
+          tp = nb ? trackPoint(l, pos.a, nb, 0, w) : null;
+          if (tp && t.fwd !== nb) tp.ang += Math.PI;
+          if (!tp) { const P = pts[nodes[pos.a].st]; tp = P && {x:P.x, y:P.y, ang:t.ang || 0}; }
+        } else tp = trackPoint(l, pos.a, pos.b, pos.f, w);
+        if (!tp) continue;
+        // ease towards each new estimate rather than jumping
+        const ll = map.containerPointToLatLng([tp.x, tp.y]);
+        if (!t.disp || Math.abs(t.disp.lat - ll.lat) + Math.abs(t.disp.lon - ll.lng) > .02) t.disp = {lat:ll.lat, lon:ll.lng};
+        else { t.disp.lat += (ll.lat - t.disp.lat) * .12; t.disp.lon += (ll.lng - t.disp.lon) * .12; }
+        const p = map.latLngToContainerPoint([t.disp.lat, t.disp.lon]);
+        if (p.x < -20 || p.y < -20 || p.x > size.x + 20 || p.y > size.y + 20) continue;
+        t.ang = tp.ang;
+        cx.save(); cx.translate(p.x, p.y); cx.rotate(tp.ang);
+        pill(0, 0, L2, H);
+        cx.fillStyle = lineColour(l); cx.fill();
+        cx.lineWidth = t === selTrain ? 3 : 1.5; cx.strokeStyle = t === selTrain ? '#FFD300' : (dark ? '#0e1116' : '#fff'); cx.stroke();
+        cx.beginPath(); cx.arc(L2 / 2 - H / 2, 0, H / 4, 0, 7); cx.fillStyle = dark ? '#0e1116' : '#fff'; cx.fill();
+        cx.restore();
+        trainHits.push({t, x:p.x, y:p.y, r:Math.max(10, L2 / 2 + 2)});
+      } catch (e) { cx.restore?.(); if (!draw.warned) { console.error('train draw', e); draw.warned = true; } }
     }
   }
   if (me){
@@ -684,7 +766,7 @@ function openPanel(title, sub, html, view){
 $('#pclose').onclick = () => { $('#panel').classList.remove('on'); panelView = null; selTrain = null; clearInterval(arrivalsTimer); clearInterval(trainTimer); };
 $('#menu').onclick = () => panelView === 'status' ? $('#pclose').onclick() : showStatus();
 const lineBlock = l => `<span class="ln${DARK_TEXT.has(l.id) ? ' dk' : ''}" style="--c:${esc(l.colour)}">${esc(l.name)}</span>`;
-const pill = l => `<span class="pill" style="background:${esc(l.colour)};${DARK_TEXT.has(l.id) ? 'color:#0b0c2a' : ''}">${esc(l.name)}</span>`;
+const linePill = l => `<span class="pill" style="background:${esc(l.colour)};${DARK_TEXT.has(l.id) ? 'color:#0b0c2a' : ''}">${esc(l.name)}</span>`;
 
 function showStatus(){
   const all = Object.values(lines).filter(l => l.id);
@@ -740,7 +822,7 @@ async function showStation(key){
   const s = stations[key]; if (!s) return;
   const ls = [...s.lines].map(id => lines[id]).filter(Boolean);
   openPanel(s.name, ls.map(l => MODE_LABEL[l.mode]).filter((v,i,a) => a.indexOf(v) === i).join(' · '),
-    `<div class="sec">${ls.map(pill).join('')}</div><div id="arr"><p class="sec muted">Loading live departures…</p></div>`, 'station');
+    `<div class="sec">${ls.map(linePill).join('')}</div><div id="arr"><p class="sec muted">Loading live departures…</p></div>`, 'station');
   map.setView([s.lat, s.lon], Math.max(map.getZoom(), 14));
   const load = async () => {
     try {
@@ -771,7 +853,7 @@ function showTrain(t, quiet){
   const next = t.preds[0], mins = Math.max(0, Math.round((next.at - now) / 60000));
   const scroll = $('#pbody').scrollTop;
   openPanel(`${l.name} to ${t.dest || 'unknown'}`, MODE_LABEL[l.mode] + (t.vid ? ' · train ' + t.vid : ''),
-    `<div class="sec">${pill(l)}</div>
+    `<div class="sec">${linePill(l)}</div>
      <div class="sec"><div style="font-size:20px">${mins < 1 ? 'Arriving at' : 'Next stop:'} ${esc(next.name)}${mins >= 1 ? ` in ${mins} min` : ''}</div>
        ${t.loc ? `<p class="muted" style="margin:4px 0 0">${esc(t.loc)}</p>` : ''}</div>
      <div class="sec"><h3>Upcoming stops</h3></div>
