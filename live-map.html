@@ -206,6 +206,7 @@ button{cursor:pointer}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
+if (!window.L) { document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;inset:40% 10% auto;z-index:2000;background:#fff;color:#202124;padding:20px;border-radius:12px;box-shadow:0 2px 10px #0004">The map library couldn’t load from cdnjs.cloudflare.com. Check your connection or ad blocker, then reload.</p>'); throw new Error('Leaflet missing'); }
 const TFL = 'https://api.tfl.gov.uk';
 const MODES = ['tube','elizabeth-line','overground','dlr','tram'];
 const MODE_LABEL = {tube:'Tube','elizabeth-line':'Elizabeth line',overground:'Overground',dlr:'DLR',tram:'Tram'};
@@ -244,7 +245,7 @@ const savePrefs = () => store.set(PREF_KEY, prefs);
 
 // Map
 const map = L.map('map', {zoomControl:false, preferCanvas:true, minZoom:9, maxZoom:18, attributionControl:true})
-  .setView([51.5072, -0.1276], 12);
+  .setView([51.5072, -0.1276], 13);
 // ---------- Basemaps (public tile services, with automatic fallback) ----------
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const ESRI = 'Tiles &copy; <a href="https://www.esri.com/">Esri</a>';
@@ -273,7 +274,7 @@ function setBase(i, auto){
     if (ok === 0 && bad > 0){
       const next = (i + 1) % BASEMAPS.length;
       if (next !== (auto ?? i)) { toast(`${b.name} tiles didn’t load, switching to ${BASEMAPS[next].name}`); setBase(next, auto ?? i); }
-      else toast('No background map could load. Check your connection, or open the page in a normal browser tab.');
+      else { toast('No background map could load. Running a connection check…'); runCheck(); }
     }
   }, 5000);
   document.querySelectorAll('#bm button').forEach((x, j) => x.setAttribute('aria-pressed', j === i));
@@ -480,7 +481,7 @@ function showStatus(){
   }).join('');
   const t = lines._updated ? lines._updated.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}) : '';
   openPanel('Line status', t ? 'Live from TfL · updated ' + t : 'Loading…',
-    `<div class="toolbar"><button class="tbtn" data-a="all">Show all lines</button><button class="tbtn" data-a="bad">Only disrupted lines</button></div>${groups || '<p class="sec muted">No line data yet.</p>'}`, 'status');
+    `<div class="toolbar"><button class="tbtn" data-a="all">Show all lines</button><button class="tbtn" data-a="bad">Only disrupted lines</button><button class="tbtn" data-a="check">Connection check</button></div>${groups || '<p class="sec muted">No line data yet.</p>'}`, 'status');
 }
 $('#pbody').addEventListener('change', e => {
   const id = e.target.dataset?.l; if (!id) return;
@@ -491,6 +492,7 @@ $('#pbody').addEventListener('click', e => {
   const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
   const all = Object.values(lines).filter(l => l.id);
   if (a === 'all') prefs.hidden = {};
+  if (a === 'check') return runCheck();
   if (a === 'bad') { prefs.hidden = {}; for (const l of all) if (sev(l.status) === 'ok') prefs.hidden[l.id] = true; }
   if (a.startsWith('st:')) return showStation(a.slice(3));
   savePrefs(); refreshLayers(); showStatus();
@@ -665,6 +667,43 @@ function showWeather(){
      <p class="sec muted">Turn on the Temperature chip to see readings for ${PLACES.length} areas on the map, and Rain radar for live rain.</p>`, 'weather');
 }
 $('#wx').onclick = () => panelView === 'weather' ? $('#pclose').onclick() : showWeather();
+
+// ---------- Connection check: shows exactly what this browser can load ----------
+function tryImg(url){
+  return new Promise(res => {
+    const i = new Image(), t0 = performance.now();
+    const to = setTimeout(() => res('timed out after 8 s'), 8000);
+    i.onload = () => { clearTimeout(to); res(i.naturalWidth ? 'ok ' + Math.round(performance.now() - t0) + ' ms' : 'empty image'); };
+    i.onerror = () => { clearTimeout(to); res('blocked or failed'); };
+    i.src = url + (url.includes('?') ? '&' : '?') + 'chk=' + Date.now();
+  });
+}
+async function tryFetch(url){
+  try { const r = await fetch(url); return r.ok ? 'ok' : 'HTTP ' + r.status; } catch (e) { return 'blocked or failed (' + e.message + ')'; }
+}
+async function runCheck(){
+  clearInterval(arrivalsTimer);
+  const rows = [
+    ['Map library (Leaflet)', async () => window.L ? 'ok ' + L.version : 'not loaded'],
+    ['Leaflet styles', async () => getComputedStyle(document.querySelector('.leaflet-pane') || document.body).position === 'absolute' ? 'ok' : 'not loaded'],
+    ['TfL live data', () => tryFetch(TFL + '/Line/victoria/Status')],
+    ['Weather (Open-Meteo)', () => tryFetch('https://api.open-meteo.com/v1/forecast?latitude=51.5&longitude=-0.12&current=temperature_2m')],
+    ['Rain radar (RainViewer)', () => tryFetch('https://api.rainviewer.com/public/weather-maps.json')],
+    ['Map tiles: CARTO', () => tryImg('https://a.basemaps.cartocdn.com/rastertiles/voyager/13/4093/2723.png')],
+    ['Map tiles: Esri', () => tryImg('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/13/2723/4093')],
+    ['Map tiles: OpenStreetMap', () => tryImg('https://tile.openstreetmap.org/13/4093/2723.png')],
+    ['Any outside image (Wikipedia)', () => tryImg('https://upload.wikimedia.org/wikipedia/commons/thumb/6/67/London_Skyline_%28125508655%29.jpeg/40px-London_Skyline_%28125508655%29.jpeg')]
+  ];
+  const where = `Opened at: ${location.protocol === 'file:' ? 'a file on this device' : location.host}${window.top !== window ? ', inside another page or app viewer' : ''}`;
+  openPanel('Connection check', where, `<div id="chk">${rows.map(([n]) => `<div class="row"><span class="m">${esc(n)}</span><span class="t muted">checking…</span></div>`).join('')}</div>
+    <p class="sec muted">Send a screenshot of this list to whoever is helping you fix the map.</p>`, 'check');
+  const cells = [...document.querySelectorAll('#chk .t')];
+  await Promise.all(rows.map(async ([, fn], i) => {
+    const r = await fn().catch(e => 'error: ' + e.message);
+    cells[i].textContent = r;
+    cells[i].className = 't st ' + (r.startsWith('ok') ? 'ok' : 'bad');
+  }));
+}
 
 // ---------- Boot ----------
 (async () => {
