@@ -248,32 +248,36 @@ const SPEED = {tube:11,'elizabeth-line':17,overground:14,dlr:9,tram:7};
 const DWELL = {tube:25,'elizabeth-line':40,overground:35,dlr:20,tram:15};
 
 // ----------------------------------------------------------------------
-// Rolling stock for each line: carriage count, length, body shape and colours.
+// Rolling stock for each line, with approximate real dimensions in metres.
+// carL car length, carW body width, carH height above rail, dps doors per side per car,
+// doorW door opening, nose length of the sloped cab front, walk = walk-through gangways,
+// ac = roof air-conditioning pods, artic = articulated sections (DLR, trams).
 // Colours are a simplified version of each fleet's paint scheme.
 // ----------------------------------------------------------------------
-const TUBE_LIVERY = {body:'#f5f5f3', doors:'#DC241F', skirt:'#0019A8', cab:'#DC241F', glass:'#1d2433', roof:'#b9bec4'};
+const TUBE_LIVERY = {body:'#f2f2f0', doors:'#DC241F', skirt:'#0019A8', cab:'#DC241F', glass:'#1b2230', roof:'#aeb4ba', warn:null};
 const STOCK_TYPES = {
-  s1972:{name:'1972 Stock', builder:'Metro-Cammell', since:1972, cars:7, len:111, shape:'deep', nose:'flat', ...TUBE_LIVERY},
-  s1973:{name:'1973 Stock', builder:'Metro-Cammell', since:1975, cars:6, len:106, shape:'deep', nose:'flat', ...TUBE_LIVERY,
+  s1972:{name:'1972 Stock', builder:'Metro-Cammell', since:1972, cars:7, carL:15.9, carW:2.64, carH:2.88, dps:4, doorW:1.3, nose:'flat', noseL:.2, shape:'deep', walk:false, ac:0, ...TUBE_LIVERY},
+  s1973:{name:'1973 Stock', builder:'Metro-Cammell', since:1975, cars:6, carL:17.6, carW:2.63, carH:2.88, dps:4, doorW:1.3, nose:'flat', noseL:.2, shape:'deep', walk:false, ac:0, ...TUBE_LIVERY,
          note:'New Siemens 2024 Stock trains are being brought in to replace these.'},
-  s1992:{name:'1992 Stock', builder:'BREL / ABB', since:1993, cars:8, len:130, shape:'deep', nose:'flat', ...TUBE_LIVERY},
-  s1992w:{name:'1992 Stock', builder:'BREL / ABB', since:1993, cars:4, len:66, shape:'deep', nose:'flat', ...TUBE_LIVERY},
-  s1995:{name:'1995 Stock', builder:'GEC Alsthom', since:1998, cars:6, len:108, shape:'deep', nose:'round', ...TUBE_LIVERY},
-  s1996:{name:'1996 Stock', builder:'GEC Alsthom', since:1997, cars:7, len:126, shape:'deep', nose:'round', ...TUBE_LIVERY},
-  s2009:{name:'2009 Stock', builder:'Bombardier', since:2009, cars:8, len:133, shape:'deep', nose:'slope', ...TUBE_LIVERY},
-  s7:{name:'S7 Stock', builder:'Bombardier (Movia)', since:2012, cars:7, len:117, shape:'sub', nose:'slope', ...TUBE_LIVERY},
-  s8:{name:'S8 Stock', builder:'Bombardier (Movia)', since:2010, cars:8, len:133, shape:'sub', nose:'slope', ...TUBE_LIVERY},
-  c345:{name:'Class 345 Aventra', builder:'Bombardier / Alstom, Derby', since:2017, cars:9, len:205, shape:'main', nose:'slope',
-        body:'#f4f4f6', doors:'#6950A1', skirt:'#3a2f6b', cab:'#22232b', glass:'#1d2433', roof:'#c7c9cf', warn:'#FFD300'},
-  c710:{name:'Class 710 Aventra', builder:'Bombardier / Alstom, Derby', since:2019, cars:4, len:83, shape:'main', nose:'slope',
-        body:'#f4f4f6', doors:'#EE7C0E', skirt:'#1f1f1f', cab:'#1f1f1f', glass:'#1d2433', roof:'#c7c9cf', warn:'#FFD300'},
-  c378:{name:'Class 378 Capitalstar', builder:'Bombardier, Derby', since:2009, cars:5, len:100, shape:'main', nose:'round',
-        body:'#f4f4f6', doors:'#EE7C0E', skirt:'#0019A8', cab:'#1f1f1f', glass:'#1d2433', roof:'#c7c9cf', warn:'#FFD300'},
-  dlr:{name:'DLR B07 / B23 Stock', builder:'Bombardier / CAF', since:2008, cars:3, len:87, shape:'light', nose:'round',
-       body:'#f4f4f6', doors:'#DC241F', skirt:'#00A4A7', cab:'#00A4A7', glass:'#1d2433', roof:'#c7c9cf'},
-  tram:{name:'Variobahn / Flexity Swift CR4000', builder:'Stadler / Bombardier', since:2000, cars:3, len:31, shape:'tram', nose:'round',
-        body:'#f4f4f6', doors:'#5FB526', skirt:'#0019A8', cab:'#5FB526', glass:'#1d2433', roof:'#c7c9cf'}
+  s1992:{name:'1992 Stock', builder:'BREL / ABB', since:1993, cars:8, carL:16.25, carW:2.62, carH:2.87, dps:4, doorW:1.3, nose:'flat', noseL:.25, shape:'deep', walk:false, ac:0, ...TUBE_LIVERY},
+  s1992w:{name:'1992 Stock', builder:'BREL / ABB', since:1993, cars:4, carL:16.25, carW:2.62, carH:2.87, dps:4, doorW:1.3, nose:'flat', noseL:.25, shape:'deep', walk:false, ac:0, ...TUBE_LIVERY},
+  s1995:{name:'1995 Stock', builder:'GEC Alsthom', since:1998, cars:6, carL:17.77, carW:2.63, carH:2.875, dps:3, doorW:1.4, nose:'round', noseL:.6, shape:'deep', walk:false, ac:0, ...TUBE_LIVERY},
+  s1996:{name:'1996 Stock', builder:'GEC Alsthom', since:1997, cars:7, carL:17.77, carW:2.63, carH:2.875, dps:3, doorW:1.4, nose:'round', noseL:.6, shape:'deep', walk:false, ac:0, ...TUBE_LIVERY},
+  s2009:{name:'2009 Stock', builder:'Bombardier', since:2009, cars:8, carL:16.6, carW:2.62, carH:2.88, dps:3, doorW:1.6, nose:'slope', noseL:.7, shape:'deep', walk:false, ac:0, ...TUBE_LIVERY},
+  s7:{name:'S7 Stock', builder:'Bombardier (Movia)', since:2012, cars:7, carL:16.7, carW:2.92, carH:3.68, dps:3, doorW:1.6, nose:'slope', noseL:.9, shape:'sub', walk:true, ac:1, ...TUBE_LIVERY},
+  s8:{name:'S8 Stock', builder:'Bombardier (Movia)', since:2010, cars:8, carL:16.6, carW:2.92, carH:3.68, dps:3, doorW:1.6, nose:'slope', noseL:.9, shape:'sub', walk:true, ac:1, ...TUBE_LIVERY},
+  c345:{name:'Class 345 Aventra', builder:'Bombardier / Alstom, Derby', since:2017, cars:9, carL:22.8, carW:2.78, carH:3.78, dps:3, doorW:1.6, nose:'slope', noseL:1.6, shape:'main', walk:true, ac:2,
+        body:'#f3f3f5', doors:'#6950A1', skirt:'#3a2f6b', cab:'#24232b', glass:'#1b2230', roof:'#bfc2c9', warn:'#FFD300'},
+  c710:{name:'Class 710 Aventra', builder:'Bombardier / Alstom, Derby', since:2019, cars:4, carL:20.7, carW:2.78, carH:3.77, dps:2, doorW:1.5, nose:'slope', noseL:1.6, shape:'main', walk:true, ac:2,
+        body:'#f3f3f5', doors:'#EE7C0E', skirt:'#1f1f1f', cab:'#1f1f1f', glass:'#1b2230', roof:'#bfc2c9', warn:'#FFD300'},
+  c378:{name:'Class 378 Capitalstar', builder:'Bombardier, Derby', since:2009, cars:5, carL:20.0, carW:2.80, carH:3.78, dps:3, doorW:1.4, nose:'round', noseL:1.1, shape:'main', walk:true, ac:2,
+        body:'#f3f3f5', doors:'#EE7C0E', skirt:'#0019A8', cab:'#1f1f1f', glass:'#1b2230', roof:'#bfc2c9', warn:'#FFD300'},
+  dlr:{name:'DLR B07 / B23 Stock', builder:'Bombardier / CAF', since:2008, cars:6, carL:14.4, carW:2.65, carH:3.47, dps:2, doorW:1.6, nose:'round', noseL:.9, shape:'light', walk:false, artic:true, unit:2, ac:1,
+       body:'#f3f3f5', doors:'#DC241F', skirt:'#00A4A7', cab:'#00A4A7', glass:'#1b2230', roof:'#bfc2c9', warn:null},
+  tram:{name:'Variobahn / Flexity Swift CR4000', builder:'Stadler / Bombardier', since:2000, cars:5, carL:6.5, carW:2.65, carH:3.6, dps:1, doorW:1.3, nose:'round', noseL:1.0, shape:'tram', walk:false, artic:true, unit:5, ac:1,
+        body:'#f3f3f5', doors:'#5FB526', skirt:'#0019A8', cab:'#5FB526', glass:'#1b2230', roof:'#bfc2c9', warn:null}
 };
+for (const st of Object.values(STOCK_TYPES)) st.len = Math.round(st.cars * st.carL);
 const LINE_STOCK = {
   bakerloo:'s1972', central:'s1992', 'waterloo-city':'s1992w', northern:'s1995', jubilee:'s1996', victoria:'s2009',
   piccadilly:'s1973', circle:'s7', district:'s7', 'hammersmith-city':'s7', metropolitan:'s8',
@@ -315,7 +319,7 @@ const savePrefs = () => store.set(PREF_KEY, prefs);
 // Map and background maps
 // ======================================================================
 const map = L.map('map', {zoomControl:false, zoomAnimation:false, fadeAnimation:false, markerZoomAnimation:false,
-  zoomSnap:.5, zoomDelta:.5, wheelPxPerZoomLevel:90, minZoom:9.5, maxZoom:18, maxBounds:[[51.1,-0.9],[51.9,0.6]]})
+  zoomSnap:.5, zoomDelta:.5, wheelPxPerZoomLevel:90, minZoom:9.5, maxZoom:19, maxBounds:[[51.1,-0.9],[51.9,0.6]]})
   .setView([51.512, -0.115], 13);
 map.attributionControl.addAttribution('Powered by <a href="https://tfl.gov.uk/info-for/open-data-users/">TfL Open Data</a> · Weather <a href="https://open-meteo.com/">Open-Meteo</a> · Train positions are estimates');
 map.createPane('radar').style.zIndex = 350;
@@ -696,36 +700,88 @@ function at(poly, d){
   }
   return null;
 }
-// One carriage seen from above, painted in the fleet's colours; cab ends get the front colour
-function drawCar(p0, p1, W, st, frontCab, rearCab){
-  const len = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+// Outline of one carriage seen from above, in local units: +x is towards the front.
+// Cab ends are shaped by the fleet's nose: flat, rounded or sloped.
+function bodyPath(len, W, st, front, rear, nl){
+  const h = W / 2, rf = W * .12;
+  // d = +1 for the front end, -1 for the rear; each end is traced from the -d·h side to the +d·h side
+  const end = (d, cab) => {
+    const x = d * len / 2, H = d * h, N = d * nl;
+    if (!cab || st.nose === 'flat'){
+      const r = d * (cab ? Math.min(rf * 1.6, h * .5) : rf * .6);
+      cx.lineTo(x - r, -H); cx.quadraticCurveTo(x, -H, x, -H + r);
+      cx.lineTo(x, H - r); cx.quadraticCurveTo(x, H, x - r, H);
+    } else if (st.nose === 'round'){
+      cx.lineTo(x - N, -H);
+      cx.bezierCurveTo(x - N * .25, -H, x, -H * .55, x, 0);
+      cx.bezierCurveTo(x, H * .55, x - N * .25, H, x - N, H);
+    } else {                                // sloped: tapers in plan towards a narrower, blunt tip
+      cx.lineTo(x - N, -H);
+      cx.quadraticCurveTo(x - N * .15, -H * .92, x, -H * .5);
+      cx.quadraticCurveTo(x + d * Math.min(nl * .08, 1.2), 0, x, H * .5);
+      cx.quadraticCurveTo(x - N * .15, H * .92, x - N, H);
+    }
+  };
+  cx.beginPath(); cx.moveTo(0, -h);
+  end(1, front); end(-1, rear);
+  cx.closePath();
+}
+// One carriage seen from above, in the fleet's colours. W and lengths are in pixels; k = pixels per metre.
+function drawCar(p0, p1, W, st, front, rear, k, full){
+  const len = Math.hypot(p1.x - p0.x, p1.y - p0.y); if (len < 1) return;
+  const h = W / 2, nl = Math.min(Math.max(st.noseL * k, W * .25), len * .3);
   cx.save();
   cx.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2);
-  cx.rotate(Math.atan2(p0.y - p1.y, p0.x - p1.x));   // +x points towards the front of the train
-  // lower-side colour showing along the edges, then the body
-  rrect(-len / 2, -W / 2, len, W, frontCab || rearCab ? W * .45 : W * .18);
-  cx.fillStyle = st.skirt; cx.fill();
-  rrect(-len / 2 + .8, -W / 2 + 1.4, len - 1.6, W - 2.8, W * .15);
-  cx.fillStyle = st.body; cx.fill();
-  // roof
-  cx.fillStyle = st.roof; cx.fillRect(-len / 2 + 2, -W * .16, len - 4, W * .32);
-  // doors on both sides
+  cx.rotate(Math.atan2(p0.y - p1.y, p0.x - p1.x));
+  // body, shaded across its width: lower side colour at the edges, body sides, then the roof
+  bodyPath(len, W, st, front, rear, nl);
+  if (full){ cx.shadowColor = 'rgba(0,0,0,.35)'; cx.shadowBlur = Math.min(6, W * .35); cx.shadowOffsetY = Math.min(2, W * .1); }
+  const g = cx.createLinearGradient(0, -h, 0, h);
+  g.addColorStop(0, st.skirt); g.addColorStop(.09, st.skirt); g.addColorStop(.13, st.body);
+  g.addColorStop(.27, st.body); g.addColorStop(.33, st.roof); g.addColorStop(.46, '#e9ecef');
+  g.addColorStop(.67, st.roof); g.addColorStop(.73, st.body); g.addColorStop(.87, st.body);
+  g.addColorStop(.91, st.skirt); g.addColorStop(1, st.skirt);
+  cx.fillStyle = g; cx.fill();
+  cx.shadowColor = 'transparent'; cx.shadowBlur = 0; cx.shadowOffsetY = 0;
+  cx.save(); cx.clip();
+  // doors along both sides, spaced along the saloon
+  const cabL = (front || rear) ? Math.min(2.4 * k, len * .2) : 0;
+  const sx0 = -len / 2 + (rear ? cabL : 0), sx1 = len / 2 - (front ? cabL : 0), dw = Math.max(1, st.doorW * k);
   cx.fillStyle = st.doors;
-  const nd = st.shape === 'main' || st.shape === 'tram' ? 2 : 3, dw = Math.max(1.4, len * .08);
-  for (let k = 1; k <= nd; k++){
-    const x = -len / 2 + len * k / (nd + 1) - dw / 2;
-    cx.fillRect(x, -W / 2 + .6, dw, W * .22); cx.fillRect(x, W / 2 - .6 - W * .22, dw, W * .22);
+  for (let d = 0; d < st.dps; d++){
+    const x = sx0 + (sx1 - sx0) * (d + .5) / st.dps - dw / 2;
+    cx.fillRect(x, -h, dw, W * .25); cx.fillRect(x, h - W * .25, dw, W * .25);
   }
-  // cab ends
-  for (const [isCab, sgn] of [[frontCab, 1], [rearCab, -1]]){
+  if (full){
+    // roof equipment: air-conditioning pods along the centre line
+    cx.fillStyle = 'rgba(60,64,67,.32)';
+    for (let a = 0; a < st.ac; a++){
+      const ax = sx0 + (sx1 - sx0) * (st.ac === 1 ? .5 : (a ? .72 : .28)), aw = Math.max(2, 2.6 * k);
+      rrect(ax - aw / 2, -W * .17, aw, W * .34, W * .08); cx.fill();
+    }
+    // roof seams
+    cx.strokeStyle = 'rgba(0,0,0,.12)'; cx.lineWidth = .6;
+    for (let x = sx0 + 3 * k; x < sx1 - 1.5 * k; x += 3 * k){ cx.beginPath(); cx.moveTo(x, -W * .28); cx.lineTo(x, W * .28); cx.stroke(); }
+  }
+  // driving cabs
+  for (const [isCab, sgn] of [[front, 1], [rear, -1]]){
     if (!isCab) continue;
-    const cl = Math.min(len * .22, W * 1.1);
     cx.save(); cx.scale(sgn, 1);
-    rrect(len / 2 - cl, -W / 2 + .4, cl, W - .8, W * .45); cx.fillStyle = st.cab; cx.fill();
-    cx.fillStyle = st.glass; cx.fillRect(len / 2 - cl * .55, -W * .3, cl * .28, W * .6);
-    if (st.warn) { cx.fillStyle = st.warn; cx.fillRect(len / 2 - cl * .22, -W * .32, cl * .18, W * .64); }
+    cx.fillStyle = st.cab; cx.fillRect(len / 2 - cabL, -h, cabL + 2, W);
+    // windscreen band seen from above
+    cx.fillStyle = st.glass; cx.fillRect(len / 2 - nl * .9 - Math.max(1, .5 * k), -h * .72, Math.max(1, .55 * k), W * .72);
+    if (st.warn){ cx.fillStyle = st.warn; cx.fillRect(len / 2 - Math.max(1, nl * .35), -h, nl, W); }
     cx.restore();
   }
+  cx.restore();
+  // outline
+  cx.lineWidth = full ? .7 : .5; cx.strokeStyle = 'rgba(0,0,0,.5)'; bodyPath(len, W, st, front, rear, nl); cx.stroke();
+  // lights: white headlights at the front, red tail lights at the back
+  const lr = Math.max(.9, W * .07);
+  if (front){ cx.fillStyle = '#fffbe6'; cx.shadowColor = '#fff6c0'; cx.shadowBlur = full ? 6 : 3;
+    for (const y of [-h * .55, h * .55]){ cx.beginPath(); cx.arc(len / 2 - nl * .3, y, lr, 0, 7); cx.fill(); } cx.shadowBlur = 0; cx.shadowColor = 'transparent'; }
+  if (rear){ cx.fillStyle = '#ff2a1a';
+    for (const y of [-h * .55, h * .55]){ cx.beginPath(); cx.arc(-len / 2 + nl * .3, y, lr * .85, 0, 7); cx.fill(); } }
   cx.restore();
 }
 
@@ -815,21 +871,22 @@ function draw(){
     cx.fillStyle = dark ? '#e8eaed' : (plain() ? '#10069F' : '#202124'); cx.fillText(b.text, b.x, b.y);
   }
 
-  // Trains
+  // Trains, drawn to the map's scale: real carriage lengths always, true width from zoom 18
   trainHits = [];
   if (prefs.trains){
-    const now = Date.now(), detail = z >= 13.5;
-    const W = Math.max(6, Math.min(15, (z - 10.5) * 2.4));
+    const now = Date.now();
+    const mpp = 156543 * Math.cos(51.5 * Math.PI / 180) / 2 ** z, k = 1 / mpp;   // pixels per metre
     for (const t of trains.values()){
       try {
         const l = lines[t.line]; if (!lineVisible(l)) continue;
         t.arriveDisp += (t.arriveAt - t.arriveDisp) * .04;   // glide to each new estimate
         const pos = trainPos(t, now);
         const st = stockFor(l);
-        // carriages at roughly real length (slightly exaggerated), never shorter than they are wide
-        const mpp = 156543 * Math.cos(51.5 * Math.PI / 180) / 2 ** z;
-        const carL = detail ? Math.max(W * .95, st.len / st.cars / mpp * 1.5) : 0, gap = Math.max(1, W * .1);
-        const need = detail ? st.cars * (carL + gap) : Math.max(13, w * 3.2);
+        const carL = st.carL * k, W = Math.max(st.carW * k, z >= 15 ? 6.5 : 5.5);
+        const gap = Math.max(st.artic ? .25 * k : .7 * k, st.artic ? .6 : 1.2);
+        const trainL = st.cars * carL + (st.cars - 1) * gap;
+        const marker = trainL < 18, lod = marker ? 0 : carL < 6 ? 1 : carL < 16 ? 2 : 3;
+        const need = marker ? Math.max(13, w * 3.2) : trainL;
         const poly = trackBehind(l, pos, w, need + 2);
         let head;
         if (poly.length < 2){
@@ -841,31 +898,49 @@ function draw(){
           cx.lineWidth = 1.5; cx.strokeStyle = '#fff'; cx.stroke(); cx.restore();
         } else {
           head = poly[0];
-          if (head.x < -200 || head.y < -200 || head.x > size.x + 200 || head.y > size.y + 200) continue;
+          if (head.x < -300 || head.y < -300 || head.x > size.x + 300 || head.y > size.y + 300) continue;
           t.ang = Math.atan2(poly[0].y - poly[1].y, poly[0].x - poly[1].x);
-          // a glow in the line's colour under the train ties it to its line
           const len = Math.min(need, poly[poly.length - 1].d);
-          cx.beginPath(); cx.moveTo(head.x, head.y);
-          for (const p of poly) { if (p.d > len) break; cx.lineTo(p.x, p.y); }
-          if (t === selTrain){ cx.strokeStyle = '#FFD300'; cx.lineWidth = (detail ? W : 8) + 10; cx.stroke(); }
-          cx.strokeStyle = lineColour(l); cx.globalAlpha = .5; cx.lineWidth = (detail ? W : 7) + 5; cx.stroke(); cx.globalAlpha = 1;
-          if (detail){
-            for (let c = 0; c < st.cars; c++){
-              const p0 = at(poly, c * (carL + gap)), p1 = at(poly, c * (carL + gap) + carL);
-              if (!p0 || !p1) break;
-              drawCar(p0, p1, W, st, c === 0, c === st.cars - 1);
-            }
-          } else {
-            // zoomed out: a compact train in the line's colour with a white dot at the front
-            const tail = at(poly, need) || poly[poly.length - 1];
-            cx.lineCap = 'round'; cx.strokeStyle = '#fff'; cx.lineWidth = 9;
-            cx.beginPath(); cx.moveTo(head.x, head.y); cx.lineTo(tail.x, tail.y); cx.stroke();
+          const trace = () => { cx.beginPath(); cx.moveTo(head.x, head.y); for (const p of poly){ if (p.d > len) break; cx.lineTo(p.x, p.y); } const e = at(poly, len); if (e) cx.lineTo(e.x, e.y); };
+          trace(); cx.lineCap = 'round'; cx.lineJoin = 'round';
+          if (t === selTrain){ cx.strokeStyle = '#FFD300'; cx.lineWidth = (marker ? 8 : W) + 10; cx.stroke(); }
+          // a soft halo in the line's colour ties the train to its line
+          cx.strokeStyle = lineColour(l); cx.globalAlpha = lod >= 2 ? .35 : .5; cx.lineWidth = (marker ? 7 : W) + (lod >= 2 ? 4 : 5); cx.stroke(); cx.globalAlpha = 1;
+          if (lod === 0){
+            // far out: a compact train in the line's colour with a white dot at the front
+            cx.strokeStyle = '#fff'; cx.lineWidth = 9; cx.stroke();
             cx.strokeStyle = lineColour(l); cx.lineWidth = 6; cx.stroke();
             cx.beginPath(); cx.arc(head.x, head.y, 2, 0, 7); cx.fillStyle = '#fff'; cx.fill();
+          } else if (lod === 1){
+            // carriages too small to separate: the whole train as one body in its livery
+            cx.strokeStyle = 'rgba(0,0,0,.55)'; cx.lineWidth = W + 1.2; cx.stroke();
+            cx.strokeStyle = st.skirt; cx.lineWidth = W; cx.stroke();
+            cx.strokeStyle = st.body; cx.lineWidth = Math.max(2, W - 2.4); cx.stroke();
+            cx.strokeStyle = st.roof; cx.lineWidth = Math.max(1, W * .3); cx.stroke();
+            const c = at(poly, Math.min(len, 2.6 * k + 2));
+            if (c){ cx.beginPath(); cx.moveTo(head.x, head.y); cx.lineTo(c.x, c.y); cx.strokeStyle = st.cab; cx.lineWidth = W - 1; cx.stroke(); }
+            cx.beginPath(); cx.arc(head.x, head.y, 1.3, 0, 7); cx.fillStyle = '#fffbe6'; cx.fill();
+          } else {
+            const ends = [];
+            for (let c = 0; c < st.cars; c++){
+              const d0 = c * (carL + gap), p0 = at(poly, d0), p1 = at(poly, d0 + carL);
+              if (!p0 || !p1) break;
+              ends.push([p0, p1]);
+            }
+            // gangways bridge the gaps: wide for walk-through and articulated trains
+            cx.lineCap = 'butt';
+            for (let c = 1; c < ends.length; c++){
+              const a = ends[c - 1][1], b = ends[c][0];
+              cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y);
+              cx.strokeStyle = '#2b2d31'; cx.lineWidth = W * (st.artic || st.walk ? .82 : .4); cx.stroke();
+            }
+            ends.forEach(([p0, p1], c) => drawCar(p0, p1, W, st, c === 0, c === ends.length - 1, k, lod === 3));
           }
+          cx.lineCap = 'butt';
         }
-        trainHits.push({t, x:head.x, y:head.y, r:detail ? 14 : 10});
-        if (poly.length > 2){ const m = at(poly, need / 2); if (m) trainHits.push({t, x:m.x, y:m.y, r:detail ? 14 : 10}); }
+        const r = Math.max(10, Math.min(18, W));
+        trainHits.push({t, x:head.x, y:head.y, r});
+        for (const f of [.5, 1]){ const m = poly.length > 2 && at(poly, need * f); if (m) trainHits.push({t, x:m.x, y:m.y, r}); }
       } catch (e) { if (!draw.warned) { console.error('train draw', e); draw.warned = true; } }
     }
   }
@@ -1032,41 +1107,91 @@ async function showStation(key){
   arrivalsTimer = setInterval(() => panelView === 'station' ? load() : clearInterval(arrivalsTimer), 30000);
 }
 
-// Side view of a fleet, drawn from its stock details
+// Side view of the driving car, always drawn at the same scale (12 px per metre)
+// so a small deep-tube car really looks smaller than a main-line one.
+let svgN = 0;
 function stockSVG(st){
-  const W = 360, n = st.cars, gap = 3, carW = (W - 8 - gap * (n - 1)) / n;
-  const H = {deep:30, sub:36, main:40, light:36, tram:34}[st.shape] || 34;
-  const top = 46 - H, r = {deep:12, sub:5, main:6, light:7, tram:6}[st.shape] ?? 6;
-  const nose = st.nose === 'slope' ? 8 : st.nose === 'round' ? 5 : 1;
-  let s = `<svg viewBox="0 0 ${W} 62" role="img" aria-label="Side view of a ${esc(st.name)} train"><line x1="0" y1="57" x2="${W}" y2="57" stroke="#9aa0a6" stroke-width="1.5"/>`;
-  for (let c = 0; c < n; c++){
-    const x = 4 + c * (carW + gap), front = c === n - 1, rear = c === 0, y0 = top, y1 = 46;
-    const fx = front ? nose : 0, rx = rear ? nose : 0;
-    // body outline: deep tube cars have a rounded roof to fit the tunnels
-    s += `<path d="M${x + rx} ${y1} L${x} ${y0 + r + rx} Q${x} ${y0} ${x + r + rx} ${y0} L${x + carW - r - fx} ${y0} Q${x + carW} ${y0} ${x + carW} ${y0 + r + fx} L${x + carW - fx} ${y1} Z" fill="${st.body}" stroke="#5f6368" stroke-width=".8"/>`;
-    s += `<rect x="${x + 1}" y="${y1 - 6}" width="${carW - 2}" height="6" fill="${st.skirt}"/>`;
-    const nw = Math.max(2, Math.round(carW / 14));
-    for (let k = 0; k < nw; k++){ const wx = x + 5 + k * (carW - 10) / nw; s += `<rect x="${wx}" y="${y0 + H * .22}" width="${(carW - 10) / nw - 3}" height="${H * .3}" rx="1.5" fill="${st.glass}"/>`; }
-    const nd = st.shape === 'main' || st.shape === 'tram' ? 2 : 3;
-    for (let k = 1; k <= nd; k++){ const dx = x + carW * k / (nd + 1) - 4; s += `<rect x="${dx}" y="${y0 + H * .14}" width="8" height="${y1 - 6 - (y0 + H * .14)}" rx="1" fill="${st.doors}"/>`; }
-    if (front || rear){
-      const c2 = front ? x + carW - 12 - fx / 2 : x + rx / 2;
-      s += `<rect x="${c2}" y="${y0 + 1}" width="12" height="${y1 - y0 - 7}" rx="3" fill="${st.cab}"/>`;
-      s += `<rect x="${c2 + 3}" y="${y0 + H * .2}" width="6" height="${H * .3}" rx="1" fill="${st.glass}"/>`;
-      if (st.warn) s += `<rect x="${c2 + 2}" y="${y1 - 15}" width="8" height="8" fill="${st.warn}"/>`;
-    }
-    s += `<circle cx="${x + carW * .2}" cy="51" r="3.5" fill="#3c4043"/><circle cx="${x + carW * .8}" cy="51" r="3.5" fill="#3c4043"/>`;
+  const S = 12, pad = 10, railY = 64, Wd = Math.round(23.5 * S + pad * 2), id = 'sc' + (++svgN);
+  const L = st.carL * S, x0 = pad, x1 = pad + L;
+  const top = railY - st.carH * S, bot = railY - .55 * S;
+  const roofR = ({deep:1.0, sub:.35, main:.55, light:.5, tram:.45}[st.shape] ?? .5) * S;
+  const rake = ({flat:.25, round:.7, slope:1.3}[st.nose] ?? .5) * (st.shape === 'main' ? 1.3 : 1) * S;
+  const H = bot - top;
+  // outline: inner end on the left, cab on the right with the nose raked back
+  const body = `M${x0} ${bot} L${x0} ${top + roofR} Q${x0} ${top} ${x0 + roofR} ${top} L${x1 - rake - roofR} ${top}
+    Q${x1 - rake * .55} ${top} ${x1 - rake * .35} ${top + H * .3} L${x1} ${bot - H * .18} Q${x1} ${bot} ${x1 - 3} ${bot} Z`;
+  let s = `<svg viewBox="0 0 ${Wd} 96" role="img" aria-label="Side view of a ${esc(st.name)} driving car, drawn to scale">
+    <defs><clipPath id="${id}"><path d="${body}"/></clipPath>
+      <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient></defs>
+    <rect x="0" y="${railY}" width="${Wd}" height="2" fill="#80868b"/>`;
+  // bogies and wheels
+  for (const f of [.17, .83]){
+    const bx = x0 + L * f;
+    s += `<rect x="${bx - 1.3 * S}" y="${bot - 1}" width="${2.6 * S}" height="${.38 * S}" rx="2" fill="#3c4043"/>`;
+    for (const o of [-.95, .95]) s += `<circle cx="${bx + o * S}" cy="${railY - .4 * S}" r="${.4 * S}" fill="#202124" stroke="#5f6368"/>`;
   }
+  s += `<g clip-path="url(#${id})"><rect x="0" y="0" width="${Wd}" height="${railY}" fill="${st.body}"/>`;
+  s += `<rect x="0" y="${bot - .55 * S}" width="${Wd}" height="${.55 * S}" fill="${st.skirt}"/>`;
+  if (st.shape !== 'deep') s += `<rect x="0" y="${top}" width="${Wd}" height="${.28 * S}" fill="${st.roof}"/>`;
+  // windows and doors along the saloon
+  const cabL = 2.4 * S, sx0 = x0 + .6 * S, sx1 = x1 - cabL, winY = top + H * .26, winH = H * .3, dw = st.doorW * S;
+  s += `<rect x="${sx0}" y="${winY}" width="${sx1 - sx0 - .4 * S}" height="${winH}" rx="3" fill="${st.glass}"/>`;
+  for (let d = 0; d < st.dps; d++){
+    const cxp = sx0 + (sx1 - sx0) * (d + .5) / st.dps, dt = top + H * (st.shape === 'deep' ? .14 : .1);
+    s += `<rect x="${cxp - dw / 2 - 1.5}" y="${dt - 1}" width="${dw + 3}" height="${bot - dt + 1}" fill="${st.body}"/>`;
+    s += `<rect x="${cxp - dw / 2}" y="${dt}" width="${dw}" height="${bot - dt - .3 * S}" rx="1.5" fill="${st.doors}"/>`;
+    s += `<rect x="${cxp - dw / 2 + 2}" y="${winY}" width="${dw / 2 - 3}" height="${winH * 1.15}" rx="1.5" fill="${st.glass}"/>`;
+    s += `<rect x="${cxp + 1}" y="${winY}" width="${dw / 2 - 3}" height="${winH * 1.15}" rx="1.5" fill="${st.glass}"/>`;
+    s += `<line x1="${cxp}" y1="${dt}" x2="${cxp}" y2="${bot - .3 * S}" stroke="rgba(0,0,0,.35)" stroke-width=".8"/>`;
+  }
+  // cab: front colour, raked windscreen, yellow warning panel, headlight
+  s += `<rect x="${x1 - cabL}" y="0" width="${cabL + 4}" height="${railY}" fill="${st.cab}"/>`;
+  s += `<rect x="${x1 - cabL - .15 * S}" y="${top}" width="${.3 * S}" height="${H}" fill="rgba(0,0,0,.25)"/>`;
+  s += `<path d="M${x1 - cabL + .5 * S} ${winY} L${x1 - rake * .55} ${winY} L${x1 - rake * .2} ${winY + winH * 1.1} L${x1 - cabL + .5 * S} ${winY + winH * 1.1} Z" fill="${st.glass}"/>`;
+  if (st.warn) s += `<rect x="${x1 - .9 * S}" y="${top + H * .55}" width="${S}" height="${H * .3}" fill="${st.warn}"/>`;
+  s += `<rect x="0" y="0" width="${Wd}" height="${railY}" fill="url(#${id}g)"/></g>`;
+  s += `<circle cx="${x1 - .35 * S}" cy="${bot - H * .14}" r="2.6" fill="#fffbe6" stroke="#9aa0a6" stroke-width=".5"/>`;
+  s += `<path d="${body}" fill="none" stroke="#3c4043" stroke-width="1"/>`;
+  // inner end gangway
+  s += `<rect x="${x0 - (st.walk ? 6 : 3)}" y="${top + H * .12}" width="${st.walk ? 6 : 3}" height="${H * .76}" rx="1" fill="#3c4043"/>`;
+  // scale bar
+  s += `<g font-size="9" fill="#5f6368"><rect x="${pad}" y="80" width="${10 * S}" height="3" fill="#5f6368"/><rect x="${pad + 5 * S}" y="80" width="${5 * S}" height="3" fill="#bdc1c6"/>
+    <text x="${pad}" y="93">0</text><text x="${pad + 10 * S - 12}" y="93">10 m</text>
+    <text x="${Wd - pad}" y="93" text-anchor="end">${st.carL} m × ${st.carH} m high</text></g>`;
+  return s + '</svg>';
+}
+// The whole train's length on a fixed scale (about 1.35 px per metre) with 25 m ticks
+function lengthSVG(st){
+  const S = 1.35, pad = 8, Wd = Math.round(250 * S + pad * 2 + 30), gap = st.artic ? .3 : .9;
+  let s = `<svg viewBox="0 0 ${Wd} 40" role="img" aria-label="Whole train length, ${st.len} metres, to scale">`;
+  for (let m = 0; m <= 250; m += 25){
+    const x = pad + m * S;
+    s += `<line x1="${x}" y1="20" x2="${x}" y2="${m % 50 ? 24 : 26}" stroke="#9aa0a6"/>`;
+    if (m % 50 === 0) s += `<text x="${x}" y="36" font-size="9" fill="#5f6368" text-anchor="middle">${m}${m === 250 ? ' m' : ''}</text>`;
+  }
+  s += `<line x1="${pad}" y1="20" x2="${pad + 250 * S}" y2="20" stroke="#dadce0"/>`;
+  for (let c = 0; c < st.cars; c++){
+    const x = pad + c * (st.carL + gap) * S, wv = st.carL * S;
+    s += `<rect x="${x}" y="6" width="${wv}" height="10" rx="${c === 0 || c === st.cars - 1 ? 3 : 1}" fill="${st.body}" stroke="#5f6368" stroke-width=".7"/>`;
+    s += `<rect x="${x}" y="13" width="${wv}" height="3" fill="${st.skirt}"/>`;
+  }
+  const xe = pad + st.len * S;
+  s += `<rect x="${xe - 3}" y="6" width="3" height="10" fill="${st.cab}"/><text x="${Math.min(xe + 4, Wd - 40)}" y="14" font-size="9" fill="#202124">${st.len} m</text>`;
   return s + '</svg>';
 }
 function stockCard(l){
   const st = stockFor(l);
   const shape = {deep:'Deep-level tube: small, round-roofed cars built for narrow tunnels', sub:'Sub-surface: full-size cars with walk-through gangways', main:'Full-size main-line train', light:'Light metro, run automatically', tram:'Low-floor articulated tram'}[st.shape];
-  return `<div class="stock">${stockSVG(st)}
+  const unit = st.shape === 'tram' ? 'sections' : st.shape === 'light' ? 'sections (in 2-section units)' : 'carriages';
+  return `<div class="stock">${stockSVG(st)}${lengthSVG(st)}
     <dl><dt>Train</dt><dd>${esc(st.name)}</dd><dt>Built by</dt><dd>${esc(st.builder)}</dd><dt>In service</dt><dd>Since ${st.since}</dd>
-      <dt>Length</dt><dd>${st.cars} ${st.shape === 'tram' ? 'sections' : st.shape === 'light' ? 'units' : 'carriages'}, about ${st.len} m</dd><dt>Type</dt><dd>${esc(shape)}</dd></dl>
+      <dt>Formation</dt><dd>${st.cars} ${unit}, about ${st.len} m long</dd>
+      <dt>Each car</dt><dd>${st.carL} m long, ${st.carW} m wide, ${st.carH} m tall</dd>
+      <dt>Doors</dt><dd>${st.dps} per side on each ${st.shape === 'tram' || st.shape === 'light' ? 'section' : 'car'}</dd>
+      <dt>Gangways</dt><dd>${st.walk ? 'Walk-through' : st.artic ? 'Articulated' : 'Separate cars'}</dd><dt>Type</dt><dd>${esc(shape)}</dd></dl>
     <div class="swatches">${[['Body', st.body], ['Doors', st.doors], ['Lower band', st.skirt], ['Cab', st.cab]].map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>
-    ${st.note ? `<p class="muted" style="margin:8px 0 0;font-size:13px">${esc(st.note)}</p>` : ''}</div>`;
+    <p class="muted" style="margin:8px 0 0;font-size:12px">Drawings use the same scale for every train. Sizes are approximate. On the map, train lengths are always to scale; widths are exaggerated below zoom 18 so trains stay visible.</p>
+    ${st.note ? `<p class="muted" style="margin:6px 0 0;font-size:13px">${esc(st.note)}</p>` : ''}</div>`;
 }
 
 function showTrain(t, quiet){
