@@ -114,6 +114,23 @@ button{cursor:pointer}
 
 /* Map overlays */
 .temp{background:var(--card);color:var(--ink);border-radius:14px;padding:2px 8px;font:500 13px Roboto,sans-serif;box-shadow:var(--shadow);white-space:nowrap;display:inline-block;transform:translate(-50%,-50%)}
+.slabel span{position:absolute;left:8px;top:-9px;white-space:nowrap;font:500 12px/1.4 Roboto,sans-serif;color:light-dark(#3c4043,#e8eaed);
+  text-shadow:0 0 2px var(--card),0 0 2px var(--card),0 0 3px var(--card),1px 1px 0 var(--card),-1px -1px 0 var(--card),1px -1px 0 var(--card),-1px 1px 0 var(--card);cursor:pointer}
+.slabel span.big{font-weight:700;font-size:13px;color:light-dark(#202124,#fff)}
+#bmwrap{position:fixed;left:12px;bottom:28px;z-index:999}
+#layers{width:72px;height:72px;border-radius:10px;border:2px solid #fff;box-shadow:var(--shadow);background:linear-gradient(135deg,#2e5d3a,#4f7f5b 45%,#8fa38a);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 0 6px;font-size:12px;font-weight:500;text-shadow:0 1px 2px #000}
+#layers svg{width:22px;height:22px;fill:#fff;margin-bottom:2px;filter:drop-shadow(0 1px 1px #000)}
+#bm{position:absolute;left:0;bottom:82px;background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:8px;display:none;gap:6px;grid-template-columns:repeat(4,72px)}
+#bm.on{display:grid}
+#bm button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;padding:4px;border-radius:8px}
+#bm button:hover{background:var(--hover)}
+#bm button[aria-pressed=true]{color:var(--blue);font-weight:500}
+#bm button[aria-pressed=true] .sw{outline:2px solid var(--blue)}
+.sw{width:56px;height:56px;border-radius:8px;display:block}
+.sw-map{background:linear-gradient(160deg,#f4f1ea 40%,#fdd663 41% 45%,#f4f1ea 46% 70%,#aad3df 71%)}
+.sw-streets{background:linear-gradient(20deg,#efe9e1 35%,#fff 36% 40%,#d6e8c4 41% 62%,#f9b35b 63% 66%,#efe9e1 67%)}
+.sw-satellite{background:linear-gradient(135deg,#2e5d3a,#4f7f5b 45%,#8fa38a 70%,#3b4a5a)}
+.sw-osm{background:linear-gradient(200deg,#f2efe9 30%,#e892a2 31% 35%,#f2efe9 36% 58%,#add19e 59%)}
 .leaflet-container{font-family:Roboto,system-ui,sans-serif}
 .leaflet-tooltip{border-radius:8px;border:0;box-shadow:var(--shadow);background:var(--card);color:var(--ink);font-size:13px;padding:4px 10px}
 .leaflet-tooltip:before{display:none}
@@ -133,7 +150,10 @@ button{cursor:pointer}
   #panel.on{transform:none}
   #phead{padding-top:22px}
   #pclose{top:16px}
-  #radar{bottom:16px;left:12px;transform:none;width:calc(100% - 80px)}
+  #radar{bottom:16px;left:94px;transform:none;width:calc(100% - 162px)}
+  #bmwrap{bottom:16px}
+  #layers{width:56px;height:56px;font-size:0}
+  #bm{grid-template-columns:repeat(2,72px)}
   #ctl{bottom:16px}
   .zoom{display:none}
 }
@@ -157,6 +177,11 @@ button{cursor:pointer}
 </div>
 
 <button id="wx" aria-label="Weather details"><span class="ico">…</span><span><b>--°</b><small>Loading weather</small></span></button>
+
+<div id="bmwrap">
+  <button id="layers" aria-label="Change background map"><svg viewBox="0 0 24 24"><path d="m11.99 18.54-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></svg><span>Layers</span></button>
+  <div id="bm" role="menu" aria-label="Background map"></div>
+</div>
 
 <div id="ctl">
   <button class="fab" id="locate" aria-label="Show my location"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.99 8.99 0 0 0 13 3.06V1h-2v2.06A8.99 8.99 0 0 0 3.06 11H1v2h2.06A8.99 8.99 0 0 0 11 20.94V23h2v-2.06A8.99 8.99 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg></button>
@@ -220,11 +245,48 @@ const savePrefs = () => store.set(PREF_KEY, prefs);
 // Map
 const map = L.map('map', {zoomControl:false, preferCanvas:true, minZoom:9, maxZoom:18, attributionControl:true})
   .setView([51.5072, -0.1276], 12);
-L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/${dark ? 'dark_all' : 'voyager'}/{z}/{x}/{y}{r}.png`, {
-  subdomains:'abcd', maxZoom:19,
-  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> · Powered by <a href="https://tfl.gov.uk/info-for/open-data-users/">TfL Open Data</a> · Radar <a href="https://www.rainviewer.com/">RainViewer</a> · Weather <a href="https://open-meteo.com/">Open-Meteo</a>'
-}).addTo(map);
+// ---------- Basemaps (public tile services, with automatic fallback) ----------
+const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const ESRI = 'Tiles &copy; <a href="https://www.esri.com/">Esri</a>';
+const BASEMAPS = [
+  {id:'map', name:'Map', layers:[[`https://{s}.basemaps.cartocdn.com/rastertiles/${dark ? 'dark_all' : 'voyager'}/{z}/{x}/{y}{r}.png`, {subdomains:'abcd', maxZoom:20, attribution:OSM + ' &copy; <a href="https://carto.com/attributions">CARTO</a>'}]]},
+  {id:'streets', name:'Streets', layers:[['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:ESRI + ', HERE, Garmin, OpenStreetMap contributors'}]]},
+  {id:'satellite', name:'Satellite', layers:[
+    ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:ESRI + ', Maxar, Earthstar Geographics'}],
+    ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom:19}],
+    ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, opacity:.7}]]},
+  {id:'osm', name:'OSM', layers:[['https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:OSM}]]}
+];
+map.attributionControl.addAttribution('Powered by <a href="https://tfl.gov.uk/info-for/open-data-users/">TfL Open Data</a> · Radar <a href="https://www.rainviewer.com/">RainViewer</a> · Weather <a href="https://open-meteo.com/">Open-Meteo</a>');
+let base = null, baseIdx = 0, baseCheck = null;
+function setBase(i, auto){
+  if (base) base.remove();
+  baseIdx = i;
+  const b = BASEMAPS[i];
+  base = L.layerGroup(b.layers.map(([url, o]) => L.tileLayer(url, Object.assign({crossOrigin:false}, o)))).addTo(map);
+  let ok = 0, bad = 0;
+  const first = base.getLayers()[0];
+  first.on('tileload', () => ok++).on('tileerror', () => bad++);
+  clearTimeout(baseCheck);
+  // If the first few tiles all fail, move on to the next service by itself
+  baseCheck = setTimeout(() => {
+    if (ok === 0 && bad > 0){
+      const next = (i + 1) % BASEMAPS.length;
+      if (next !== (auto ?? i)) { toast(`${b.name} tiles didn’t load, switching to ${BASEMAPS[next].name}`); setBase(next, auto ?? i); }
+      else toast('No background map could load. Check your connection, or open the page in a normal browser tab.');
+    }
+  }, 5000);
+  document.querySelectorAll('#bm button').forEach((x, j) => x.setAttribute('aria-pressed', j === i));
+  prefs.base = b.id; savePrefs();
+}
+setBase(Math.max(0, BASEMAPS.findIndex(b => b.id === prefs.base)));
+$('#bm').innerHTML = BASEMAPS.map((b, j) => `<button aria-pressed="${j === baseIdx}" data-b="${j}"><span class="sw sw-${b.id}"></span>${b.name}</button>`).join('');
+$('#bm').onclick = e => { const b = e.target.closest('[data-b]'); if (b) { setBase(+b.dataset.b); $('#bm').classList.remove('on'); } };
+$('#layers').onclick = e => { e.stopPropagation(); $('#bm').classList.toggle('on'); };
+document.addEventListener('click', e => { if (!e.target.closest('#bmwrap')) $('#bm').classList.remove('on'); });
+
 map.createPane('radar').style.zIndex = 350;
+map.createPane('labels').style.zIndex = 430;
 map.createPane('casing').style.zIndex = 405;
 map.createPane('lines').style.zIndex = 410;
 map.createPane('stations').style.zIndex = 420;
@@ -321,10 +383,28 @@ function refreshLayers(){
         .on('click', () => showStation(s.key));
     }
     if (s.marker) on ? s.marker.addTo(map) : s.marker.remove();
+    s.on = on;
   }
+  updateLabels();
   renderChips();
 }
 map.on('zoomend', refreshLayers);
+
+// Station name labels, like a real map: bigger stations from zoom 13, every station from zoom 14
+const labelLayer = L.layerGroup().addTo(map);
+function updateLabels(){
+  labelLayer.clearLayers();
+  const z = map.getZoom();
+  if (z < 13) return;
+  const view = map.getBounds().pad(.1);
+  for (const s of Object.values(stations)){
+    if (!s.on || (z < 14 && s.lines.size < 2) || !view.contains([s.lat, s.lon])) continue;
+    L.marker([s.lat, s.lon], {pane:'labels', interactive:true, keyboard:false,
+      icon:L.divIcon({className:'slabel', iconSize:[0,0], html:`<span class="${s.lines.size > 1 ? 'big' : ''}">${esc(s.name)}</span>`})})
+      .on('click', () => showStation(s.key)).addTo(labelLayer);
+  }
+}
+map.on('moveend', updateLabels);
 
 async function loadStatus(){
   try {
