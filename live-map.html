@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>London live map</title>
-<meta name="description" content="Live map of London: TfL tube, Elizabeth line, Overground, DLR and tram lines with live line status and station arrivals, plus live rain radar and temperatures.">
+<meta name="description" content="Live map of London: TfL tube, Elizabeth line, Overground, DLR and tram lines with live line status and station arrivals, plus live rain map and temperatures.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
@@ -70,7 +70,7 @@ button{cursor:pointer}
 .zoom .fab{box-shadow:none;border-radius:0}
 .zoom .fab+.fab{border-top:1px solid var(--line)}
 
-/* Radar timeline */
+/* Rain map timeline */
 #radar{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:999;background:var(--card);border-radius:28px;box-shadow:var(--shadow);display:flex;align-items:center;gap:10px;padding:6px 16px 6px 6px;width:min(440px,calc(100% - 96px))}
 #radar[hidden]{display:none}
 #radar input{flex:1;accent-color:var(--blue);height:44px}
@@ -192,9 +192,9 @@ button{cursor:pointer}
 </div>
 
 <div id="radar">
-  <button class="ib" id="rplay" aria-label="Play rain radar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
-  <input id="rslider" type="range" min="0" max="0" value="0" aria-label="Radar time">
-  <span id="rtime">Rain radar</span>
+  <button class="ib" id="rplay" aria-label="Play rain map"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+  <input id="rslider" type="range" min="0" max="0" value="0" aria-label="Rain map time">
+  <span id="rtime">Rain map</span>
 </div>
 
 <aside id="panel" aria-live="polite">
@@ -229,7 +229,10 @@ const store = {
 };
 const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4500); };
 const progress = p => { const l = $('#loading'); l.style.opacity = p >= 1 ? 0 : 1; l.style.width = (p * 100) + '%'; };
+const TFL_KEY = 'ldnmap.tflkey';
 async function getJSON(url){
+  let key = null; try { key = localStorage.getItem(TFL_KEY); } catch {}
+  if (key && url.startsWith('https://api.tfl.gov.uk')) url += (url.includes('?') ? '&' : '?') + 'app_key=' + encodeURIComponent(key);
   const r = await fetch(url);
   if (!r.ok) throw new Error(r.status + ' from ' + new URL(url).host);
   return r.json();
@@ -258,7 +261,7 @@ const BASEMAPS = [
     ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, opacity:.7}]]},
   {id:'osm', name:'OSM', layers:[['https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:OSM}]]}
 ];
-map.attributionControl.addAttribution('Powered by <a href="https://tfl.gov.uk/info-for/open-data-users/">TfL Open Data</a> · Radar <a href="https://www.rainviewer.com/">RainViewer</a> · Weather <a href="https://open-meteo.com/">Open-Meteo</a>');
+map.attributionControl.addAttribution('Powered by <a href="https://tfl.gov.uk/info-for/open-data-users/">TfL Open Data</a> · Weather and rain <a href="https://open-meteo.com/">Open-Meteo</a>');
 let base = null, baseIdx = 0, baseCheck = null;
 function setBase(i, auto){
   if (base) base.remove();
@@ -439,7 +442,7 @@ function renderChips(){
   $('#chips').innerHTML =
     MODES.map(m => chip('mode:' + m, prefs.modes[m], m === 'tube' ? 'Tube lines' : MODE_LABEL[m], m === 'tube' ? ICON.train : `<span class="dot" style="background:${MODE_COLOUR[m]}"></span>`, prefs.modes[m] ? bad(m) : 0)).join('') +
     chip('disrupt', prefs.disruptOnly, 'Disruptions', ICON.warn, totalBad) +
-    chip('radar', prefs.radar, 'Rain radar', ICON.rain) +
+    chip('radar', prefs.radar, 'Rain map', ICON.rain) +
     chip('temps', prefs.temps, 'Temperature', ICON.temp);
 }
 $('#chips').onclick = e => {
@@ -578,47 +581,74 @@ $('#results').onclick = e => {
 };
 document.addEventListener('click', e => { if (!e.target.closest('#search')) $('#results').classList.remove('on'); });
 
-// ---------- Weather: radar ----------
-let frames = [], frameLayers = [], fi = 0, playing = null;
+// ---------- Weather: rain map (Open-Meteo, no API key) ----------
+// A grid of points over London; each 15-minute rainfall value becomes one pixel,
+// and the browser smooths the grid into a radar-style overlay.
+const RG = {s:51.26, n:51.74, w:-0.58, e:0.34, cols:16, rows:12};
+let frames = [], frameImgs = [], fi = 0, playing = null, rainOverlay = null;
+function rainColour(mmh){
+  if (mmh < 0.1) return [120,170,255,0];
+  const stops = [[0.1,[120,170,255,90]],[0.5,[60,130,250,150]],[2,[20,90,230,190]],[5,[250,200,30,210]],[10,[245,110,20,225]],[25,[220,20,60,235]]];
+  let c = stops[0][1];
+  for (const [v, col] of stops) if (mmh >= v) c = col;
+  return c;
+}
 async function loadRadar(){
   try {
-    const d = await getJSON('https://api.rainviewer.com/public/weather-maps.json');
-    frames = [...(d.radar?.past || []), ...(d.radar?.nowcast || [])];
-    frameLayers.forEach(l => l.remove());
-    frameLayers = frames.map(f => L.tileLayer(`${d.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, {pane:'radar', opacity:0, maxNativeZoom:7, maxZoom:19, tileSize:256}));
-    const nowcastStart = d.radar?.past?.length ?? frames.length;
-    frames.forEach((f, i) => f.forecast = i >= nowcastStart);
+    const lat = [], lon = [];
+    for (let r = 0; r < RG.rows; r++) for (let c = 0; c < RG.cols; c++){
+      lat.push((RG.n - (RG.n - RG.s) * r / (RG.rows - 1)).toFixed(3));
+      lon.push((RG.w + (RG.e - RG.w) * c / (RG.cols - 1)).toFixed(3));
+    }
+    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.join(',')}&longitude=${lon.join(',')}&minutely_15=precipitation&past_minutely_15=8&forecast_minutely_15=8&timezone=Europe%2FLondon`);
+    const pts = Array.isArray(d) ? d : [d];
+    const times = pts[0].minutely_15.time;
+    const now = Date.now();
+    frames = times.map((t, k) => ({t, forecast: new Date(t).getTime() > now, vals: pts.map(p => (p.minutely_15.precipitation[k] ?? 0) * 4)}));
+    // Draw each frame: a tiny canvas of grid pixels, scaled up smoothly
+    const small = document.createElement('canvas'); small.width = RG.cols; small.height = RG.rows;
+    const big = document.createElement('canvas'); big.width = RG.cols * 24; big.height = RG.rows * 24;
+    const sx = small.getContext('2d'), bx = big.getContext('2d');
+    frameImgs = frames.map(f => {
+      const img = sx.createImageData(RG.cols, RG.rows);
+      f.vals.forEach((v, i) => img.data.set(rainColour(v), i * 4));
+      sx.putImageData(img, 0, 0);
+      bx.clearRect(0, 0, big.width, big.height);
+      bx.imageSmoothingEnabled = true; bx.imageSmoothingQuality = 'high';
+      bx.drawImage(small, 0, 0, big.width, big.height);
+      return big.toDataURL('image/png');
+    });
+    frames.forEach(f => f.wet = f.vals.some(v => v >= 0.1));
     $('#rslider').max = Math.max(frames.length - 1, 0);
-    fi = Math.max(nowcastStart - 1, 0);
+    const last = frames.map(f => f.forecast).indexOf(true);
+    fi = last > 0 ? last - 1 : frames.length - 1;
+    // grid points are pixel centres, so stretch the image half a cell past them
+    const hy = (RG.n - RG.s) / (RG.rows - 1) / 2, hx = (RG.e - RG.w) / (RG.cols - 1) / 2;
+    if (!rainOverlay) rainOverlay = L.imageOverlay(frameImgs[fi], [[RG.s - hy, RG.w - hx], [RG.n + hy, RG.e + hx]], {pane:'radar', opacity:.6, interactive:false});
     setRadar();
-  } catch (e) { toast('Couldn’t load rain radar (' + e.message + ')'); }
+  } catch (e) { $('#rtime').textContent = 'Rain map unavailable'; toast('Couldn’t load the rain map (' + e.message + ')'); }
 }
 function showFrame(i){
-  if (!frames.length) return;
+  if (!frames.length || !rainOverlay) return;
   fi = (i + frames.length) % frames.length;
-  frameLayers.forEach((l, j) => {
-    if (j === fi && prefs.radar) { if (!map.hasLayer(l)) l.addTo(map); l.setOpacity(.6); }
-    else if (map.hasLayer(l)) l.setOpacity(0);
-  });
-  // preload the next frame so animation is smooth
-  const nx = frameLayers[(fi + 1) % frameLayers.length];
-  if (prefs.radar && nx && !map.hasLayer(nx)) nx.addTo(map);
+  rainOverlay.setUrl(frameImgs[fi]);
   $('#rslider').value = fi;
   const f = frames[fi];
-  $('#rtime').textContent = new Date(f.time * 1000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}) + (f.forecast ? ' forecast' : '');
+  $('#rtime').textContent = f.t.slice(11, 16) + (f.forecast ? ' forecast' : '') + (f.wet ? '' : ' · dry');
 }
 function setRadar(){
   $('#radar').hidden = !prefs.radar;
-  if (!prefs.radar) { frameLayers.forEach(l => l.remove()); stopPlay(); return; }
+  if (!prefs.radar) { rainOverlay?.remove(); stopPlay(); return; }
+  if (rainOverlay && !map.hasLayer(rainOverlay)) rainOverlay.addTo(map);
   showFrame(fi);
 }
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
-function stopPlay(){ clearInterval(playing); playing = null; $('#rplay').innerHTML = PLAY; $('#rplay').ariaLabel = 'Play rain radar'; }
+function stopPlay(){ clearInterval(playing); playing = null; $('#rplay').innerHTML = PLAY; $('#rplay').ariaLabel = 'Play rain map'; }
 $('#rplay').onclick = () => {
   if (playing) return stopPlay();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return showFrame(fi + 1);
   playing = setInterval(() => showFrame(fi + 1), 600);
-  $('#rplay').innerHTML = PAUSE; $('#rplay').ariaLabel = 'Pause rain radar';
+  $('#rplay').innerHTML = PAUSE; $('#rplay').ariaLabel = 'Pause rain map';
 };
 $('#rslider').oninput = e => { stopPlay(); showFrame(+e.target.value); };
 
@@ -664,7 +694,7 @@ function showWeather(){
        <div class="hours" style="margin-top:4px">${hrs.map(x => `<div class="muted">${x.t}</div>`).join('')}</div>
        <p class="muted" style="font-size:12px">Bars show the chance of rain each hour.</p></div>
      <div class="sec"><h3>Across London now</h3></div>
-     <p class="sec muted">Turn on the Temperature chip to see readings for ${PLACES.length} areas on the map, and Rain radar for live rain.</p>`, 'weather');
+     <p class="sec muted">Turn on the Temperature chip to see readings for ${PLACES.length} areas on the map, and Rain map to see rain over the last 2 hours and the next 2.</p>`, 'weather');
 }
 $('#wx').onclick = () => panelView === 'weather' ? $('#pclose').onclick() : showWeather();
 
@@ -679,6 +709,8 @@ function tryImg(url){
   });
 }
 async function tryFetch(url){
+  try { const r = url.startsWith(TFL) ? {ok:true, json:null} : null; if (r) { await getJSON(url); return 'ok'; } }
+  catch (e) { return 'failed (' + e.message + ')'; }
   try { const r = await fetch(url); return r.ok ? 'ok' : 'HTTP ' + r.status; } catch (e) { return 'blocked or failed (' + e.message + ')'; }
 }
 async function runCheck(){
@@ -688,15 +720,19 @@ async function runCheck(){
     ['Leaflet styles', async () => getComputedStyle(document.querySelector('.leaflet-pane') || document.body).position === 'absolute' ? 'ok' : 'not loaded'],
     ['TfL live data', () => tryFetch(TFL + '/Line/victoria/Status')],
     ['Weather (Open-Meteo)', () => tryFetch('https://api.open-meteo.com/v1/forecast?latitude=51.5&longitude=-0.12&current=temperature_2m')],
-    ['Rain radar (RainViewer)', () => tryFetch('https://api.rainviewer.com/public/weather-maps.json')],
-    ['Map tiles: CARTO', () => tryImg('https://a.basemaps.cartocdn.com/rastertiles/voyager/13/4093/2723.png')],
+        ['Map tiles: CARTO', () => tryImg('https://a.basemaps.cartocdn.com/rastertiles/voyager/13/4093/2723.png')],
     ['Map tiles: Esri', () => tryImg('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/13/2723/4093')],
     ['Map tiles: OpenStreetMap', () => tryImg('https://tile.openstreetmap.org/13/4093/2723.png')],
     ['Any outside image (Wikipedia)', () => tryImg('https://upload.wikimedia.org/wikipedia/commons/thumb/6/67/London_Skyline_%28125508655%29.jpeg/40px-London_Skyline_%28125508655%29.jpeg')]
   ];
   const where = `Opened at: ${location.protocol === 'file:' ? 'a file on this device' : location.host}${window.top !== window ? ', inside another page or app viewer' : ''}`;
   openPanel('Connection check', where, `<div id="chk">${rows.map(([n]) => `<div class="row"><span class="m">${esc(n)}</span><span class="t muted">checking…</span></div>`).join('')}</div>
+    <form class="sec" id="keyf"><h3>TfL API key (optional)</h3>
+      <p class="muted" style="margin:0 0 8px">Only needed if TfL says a key is required. Get a free one at api-portal.tfl.gov.uk, then paste the primary key here. It is saved only in this browser.</p>
+      <div style="display:flex;gap:8px"><input id="tkey" type="password" autocomplete="off" placeholder="Paste TfL key" style="flex:1;height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px;background:none">
+      <button class="tbtn">Save</button></div></form>
     <p class="sec muted">Send a screenshot of this list to whoever is helping you fix the map.</p>`, 'check');
+  $('#keyf').onsubmit = e => { e.preventDefault(); const v = $('#tkey').value.trim(); try { v ? localStorage.setItem(TFL_KEY, v) : localStorage.removeItem(TFL_KEY); } catch {} toast(v ? 'TfL key saved, reloading…' : 'TfL key removed'); setTimeout(() => location.reload(), 800); };
   const cells = [...document.querySelectorAll('#chk .t')];
   await Promise.all(rows.map(async ([, fn], i) => {
     const r = await fn().catch(e => 'error: ' + e.message);
@@ -724,7 +760,7 @@ async function runCheck(){
   progress(1);
   refreshLayers();
   setInterval(loadStatus, 60000);
-  setInterval(loadRadar, 5 * 60000);
+  setInterval(loadRadar, 15 * 60000);
   setInterval(loadWeather, 10 * 60000);
 })();
 }
