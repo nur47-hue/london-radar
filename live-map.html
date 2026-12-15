@@ -3,195 +3,176 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>London live map</title>
-<meta name="description" content="Live map of London: TfL tube, Elizabeth line, Overground, DLR and tram lines with live line status and station arrivals, plus live rain map and temperatures.">
+<title>London live trains</title>
+<meta name="description" content="A live, transport-map-style view of London's tube, Elizabeth line, Overground, DLR and tram network, with trains moving in real time from TfL arrival predictions, live line status, station departures, rain and temperatures.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hammersmith+One&display=swap">
 <style>
 :root{
   color-scheme:light dark;
-  --card:light-dark(#fff,#2b2c2f);
-  --ink:light-dark(#202124,#e8eaed);
-  --sub:light-dark(#5f6368,#9aa0a6);
-  --line:light-dark(#dadce0,#3c4043);
-  --hover:light-dark(#f1f3f4,#35363a);
-  --blue:light-dark(#1a73e8,#8ab4f8);
-  --chipOn:light-dark(#e8f0fe,#394457);
-  --shadow:0 1px 2px rgba(60,64,67,.3),0 2px 6px 2px rgba(60,64,67,.15);
-  --ok:#188038;--warn:#e37400;--bad:#d93025;
+  --blue:#10069F;
+  --bg:light-dark(#ffffff,#0e1116);
+  --card:light-dark(#ffffff,#1a1e25);
+  --ink:light-dark(#0b0c2a,#eef0f6);
+  --sub:light-dark(#505a6b,#a3acbd);
+  --line:light-dark(#d5d9e0,#2e3440);
+  --hover:light-dark(#eef0f8,#252a33);
+  --link:light-dark(#10069F,#9fb4ff);
+  --ok:light-dark(#00782A,#4cc57a);--warn:light-dark(#b35a00,#ffb347);--bad:light-dark(#DC241F,#ff6b66);
+  --shadow:0 2px 8px rgba(11,12,42,.18);
+  --f:"Hammersmith One",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
 }
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
-body{font:14px/1.45 Roboto,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--card);overflow:hidden}
+body{font:15px/1.45 var(--f);color:var(--ink);background:var(--bg);overflow:hidden}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
-:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-#map{position:fixed;inset:0;background:light-dark(#e5e3df,#1d1f22)}
+:focus-visible{outline:3px solid #FFD300;outline-offset:1px}
 
-/* Top: search + chips */
-#top{position:fixed;top:12px;left:12px;right:12px;z-index:1002;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
-#top>*{pointer-events:auto}
-#search{position:relative;width:min(392px,100%);flex:none}
-#sbox{display:flex;align-items:center;height:48px;background:var(--card);border-radius:24px;box-shadow:var(--shadow);padding:0 6px 0 4px}
-#sbox input{flex:1;border:0;background:none;height:100%;font-size:16px;padding:0 8px;outline:0}
-.ib{width:40px;height:40px;border:0;background:none;border-radius:50%;display:grid;place-items:center;color:var(--sub);flex:none}
-.ib:hover{background:var(--hover)}
-.ib svg{width:22px;height:22px;fill:currentColor}
-#results{position:absolute;top:52px;left:0;right:0;background:var(--card);border-radius:12px;box-shadow:var(--shadow);max-height:50vh;overflow:auto;display:none;padding:6px 0}
+/* Header bar */
+header{position:fixed;top:0;left:0;right:0;height:60px;background:var(--blue);color:#fff;display:flex;align-items:center;gap:12px;padding:0 12px;z-index:1003}
+header h1{margin:0;font:400 21px/1 var(--f);white-space:nowrap}
+#menu{width:44px;height:44px;border:0;background:none;color:#fff;display:grid;place-items:center;border-radius:4px;flex:none}
+#menu:hover{background:rgba(255,255,255,.12)}
+#menu svg,.ib svg{width:24px;height:24px;fill:currentColor}
+#search{position:relative;flex:1;max-width:420px;margin-left:auto}
+#q{width:100%;height:40px;border:0;border-radius:3px;padding:0 12px 0 38px;font-size:16px;background:#fff;color:#0b0c2a}
+#search svg{position:absolute;left:10px;top:9px;width:22px;height:22px;fill:#505a6b;pointer-events:none}
+#results{position:absolute;top:46px;left:0;right:0;background:var(--card);color:var(--ink);border-radius:3px;box-shadow:var(--shadow);max-height:60vh;overflow:auto;display:none}
 #results.on{display:block}
-#results button{display:flex;gap:12px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:9px 16px;min-height:44px}
+#results button{display:flex;gap:12px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:8px 14px;min-height:48px}
 #results button:hover,#results button.sel{background:var(--hover)}
-#results small{display:block;color:var(--sub)}
-.dots{display:flex;gap:3px;flex-wrap:wrap}
-.dot{width:10px;height:10px;border-radius:50%}
-#chips{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 8px;scrollbar-width:none;flex:1}
+#results small{display:block;color:var(--sub);font-size:13px}
+#wx{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:3px;height:40px;padding:0 12px;display:flex;align-items:center;gap:8px;white-space:nowrap;flex:none}
+#wx:hover{background:rgba(255,255,255,.2)}
+#clock{font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+
+/* Filter bar */
+#chips{position:fixed;top:60px;left:0;right:0;height:52px;background:var(--card);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;overflow-x:auto;padding:0 12px;z-index:1002;scrollbar-width:none}
 #chips::-webkit-scrollbar{display:none}
-.chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:18px;border:0;background:var(--card);box-shadow:var(--shadow);white-space:nowrap;font-weight:500;flex:none}
+.chip{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 0;border:1px solid var(--line);border-radius:3px;background:var(--card);white-space:nowrap;flex:none;overflow:hidden}
+.chip i{width:8px;align-self:stretch;background:var(--c,#888)}
 .chip:hover{background:var(--hover)}
-.chip[aria-pressed=true]{background:var(--chipOn);color:var(--blue)}
-.chip svg{width:18px;height:18px;fill:currentColor}
+.chip[aria-pressed=false]{color:var(--sub)}
+.chip[aria-pressed=false] i{opacity:.25}
+.chip[aria-pressed=true]{border-color:var(--ink)}
 .chip .badge{background:var(--bad);color:#fff;border-radius:9px;padding:0 6px;font-size:12px;line-height:18px}
+.sep{width:1px;height:24px;background:var(--line);flex:none}
 
-/* Weather card */
-#wx{position:fixed;top:72px;right:12px;z-index:999;background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:8px 14px;border:0;text-align:left;display:flex;gap:10px;align-items:center}
-#wx b{font-size:22px;font-weight:400}
-#wx small{display:block;color:var(--sub);font-size:12px}
-#wx .ico{font-size:26px;line-height:1}
+/* Map */
+#map{position:fixed;top:112px;left:0;right:0;bottom:0;background:var(--bg)}
+.leaflet-container{background:var(--bg);font-family:var(--f)}
+.leaflet-control-attribution{font-size:11px;background:light-dark(rgba(255,255,255,.85),rgba(14,17,22,.85))!important;color:var(--sub)}
+.leaflet-control-attribution a{color:var(--link)}
+.temp{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:1px 6px;font:13px var(--f);white-space:nowrap;display:inline-block;transform:translate(-50%,-50%)}
+.leaflet-tooltip{border-radius:3px;border:0;box-shadow:var(--shadow);background:var(--card);color:var(--ink);font:13px var(--f);padding:4px 8px}
+.leaflet-tooltip:before{display:none}
 
-/* Right controls */
-#ctl{position:fixed;right:12px;bottom:28px;z-index:999;display:flex;flex-direction:column;gap:10px;align-items:flex-end}
-.fab{width:44px;height:44px;border-radius:8px;border:0;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--sub)}
-.fab:hover{color:var(--ink)}
+/* Controls */
+#ctl{position:fixed;right:12px;bottom:28px;z-index:999;display:flex;flex-direction:column;gap:8px}
+.fab{width:44px;height:44px;border:1px solid var(--line);border-radius:3px;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--ink)}
+.fab:hover{background:var(--hover)}
 .fab svg{width:24px;height:24px;fill:currentColor}
-.zoom{display:flex;flex-direction:column;border-radius:8px;box-shadow:var(--shadow);overflow:hidden}
-.zoom .fab{box-shadow:none;border-radius:0}
-.zoom .fab+.fab{border-top:1px solid var(--line)}
-
-/* Rain map timeline */
-#radar{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:999;background:var(--card);border-radius:28px;box-shadow:var(--shadow);display:flex;align-items:center;gap:10px;padding:6px 16px 6px 6px;width:min(440px,calc(100% - 96px))}
+#live{position:fixed;left:12px;bottom:28px;z-index:999;background:var(--card);border:1px solid var(--line);border-radius:3px;box-shadow:var(--shadow);padding:8px 12px;display:flex;gap:10px;align-items:center;font-size:14px}
+#live b{font-weight:400;font-size:18px}
+#live .pulse{width:10px;height:10px;border-radius:50%;background:#00782A;box-shadow:0 0 0 0 rgba(0,120,42,.6);animation:p 2s infinite}
+@keyframes p{70%{box-shadow:0 0 0 8px rgba(0,120,42,0)}100%{box-shadow:0 0 0 0 rgba(0,120,42,0)}}
+#radar{position:fixed;left:50%;transform:translateX(-50%);bottom:28px;z-index:999;background:var(--card);border:1px solid var(--line);border-radius:3px;box-shadow:var(--shadow);display:flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;width:min(380px,calc(100% - 420px))}
 #radar[hidden]{display:none}
-#radar input{flex:1;accent-color:var(--blue);height:44px}
-#rtime{font-variant-numeric:tabular-nums;color:var(--sub);white-space:nowrap;font-size:13px;min-width:6.5em;text-align:right}
-#rplay{background:var(--blue);color:light-dark(#fff,#202124)}
-#rplay:hover{background:var(--blue);filter:brightness(1.1)}
+#radar input{flex:1;accent-color:var(--blue);height:40px}
+#rtime{font-variant-numeric:tabular-nums;color:var(--sub);white-space:nowrap;font-size:13px}
+.ib{width:40px;height:40px;border:0;background:none;border-radius:3px;display:grid;place-items:center;color:var(--ink);flex:none}
+.ib:hover{background:var(--hover)}
 
 /* Side panel */
-#panel{position:fixed;z-index:1001;top:0;left:0;bottom:0;width:408px;background:var(--card);box-shadow:var(--shadow);transform:translateX(-105%);transition:transform .25s ease;display:flex;flex-direction:column}
+#panel{position:fixed;z-index:1001;top:112px;left:0;bottom:0;width:400px;background:var(--card);border-right:1px solid var(--line);box-shadow:var(--shadow);transform:translateX(-105%);transition:transform .2s ease;display:flex;flex-direction:column}
 #panel.on{transform:none}
-#phead{padding:76px 20px 14px;border-bottom:1px solid var(--line);position:relative}
-#phead h2{margin:0;font-size:22px;font-weight:400;line-height:1.25}
-#phead p{margin:4px 0 0;color:var(--sub)}
-#pclose{position:absolute;right:10px;top:72px}
-#pbody{overflow:auto;flex:1;padding:8px 0 24px}
+#phead{padding:16px 52px 14px 20px;border-bottom:1px solid var(--line);position:relative}
+#phead h2{margin:0;font:400 24px/1.2 var(--f)}
+#phead p{margin:4px 0 0;color:var(--sub);font-size:14px}
+#pclose{position:absolute;right:8px;top:10px}
+#pbody{overflow:auto;flex:1;padding-bottom:24px}
 .sec{padding:10px 20px}
-.sec h3{margin:6px 0 8px;font-size:14px;font-weight:500;color:var(--sub)}
-.pill{display:inline-block;padding:2px 10px;border-radius:12px;color:#fff;font-size:12px;font-weight:500;margin:0 4px 4px 0}
-.row{display:flex;gap:12px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
-.row:last-child{border-bottom:0}
-.bar{width:5px;align-self:stretch;border-radius:3px;flex:none}
-.row .m{flex:1}
-.row .m small{display:block;color:var(--sub)}
-.row .t{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
-.st{font-weight:500}
-.st.ok{color:var(--ok)}.st.warn{color:var(--warn)}.st.bad{color:var(--bad)}
-.reason{color:var(--sub);font-size:13px;margin-top:4px}
-.lrow{display:flex;align-items:center;gap:12px;padding:8px 20px;min-height:52px;border:0;background:none;width:100%;text-align:left}
-.lrow:hover{background:var(--hover)}
-.lrow input{width:18px;height:18px;accent-color:var(--blue);flex:none}
-.lrow .m{flex:1}
-.lrow .m small{display:block}
+.sec h3{margin:8px 0 4px;font:400 16px var(--f)}
 .muted{color:var(--sub)}
-.hours{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;text-align:center;font-size:12px}
-.hours .rb{background:var(--blue);border-radius:3px 3px 0 0;opacity:.75;margin:0 auto;width:70%}
-.hours .rc{height:60px;display:flex;align-items:flex-end}
-.hours .rc>div{width:100%}
-.toolbar{display:flex;gap:8px;padding:4px 20px 8px;flex-wrap:wrap}
-.tbtn{border:1px solid var(--line);background:none;border-radius:18px;height:36px;padding:0 14px;color:var(--blue);font-weight:500}
+.pill{display:inline-block;padding:3px 10px;color:#fff;font-size:14px;margin:0 4px 4px 0;border-radius:2px}
+.row{display:flex;gap:12px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}
+.row .m{flex:1}
+.row .m small{display:block;color:var(--sub);font-size:13px}
+.row .t{white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{width:6px;align-self:stretch;flex:none}
+/* status board, TfL-style */
+.srow{display:grid;grid-template-columns:150px minmax(0,1fr) 28px;align-items:stretch;border-bottom:1px solid var(--line);min-height:48px}
+.srow .ln{background:var(--c);color:#fff;padding:12px;display:flex;align-items:center}
+.srow .ln.dk{color:#0b0c2a}
+.srow .ss{padding:10px 12px;display:flex;flex-direction:column;justify-content:center}
+.srow .ss small{color:var(--sub);font-size:13px;line-height:1.35;margin-top:2px}
+.srow label{display:grid;place-items:center}
+.srow input{width:18px;height:18px;accent-color:var(--blue)}
+.st.ok{color:var(--ok)}.st.warn{color:var(--warn)}.st.bad{color:var(--bad)}
+.toolbar{display:flex;gap:8px;padding:12px 20px;flex-wrap:wrap}
+.tbtn{border:1px solid var(--blue);background:none;border-radius:3px;height:38px;padding:0 14px;color:var(--link)}
+:root:not([data-theme=light]) .tbtn{border-color:var(--link)}
 .tbtn:hover{background:var(--hover)}
+.lrow{display:flex;align-items:center;gap:12px;padding:10px 20px;border:0;border-bottom:1px solid var(--line);background:none;width:100%;text-align:left;min-height:44px}
+.lrow:hover{background:var(--hover)}
+.stops{list-style:none;margin:0;padding:6px 20px 0 34px;position:relative}
+.stops:before{content:"";position:absolute;left:24px;top:14px;bottom:14px;width:6px;background:var(--c)}
+.stops li{position:relative;padding:6px 0 6px 18px;display:flex;justify-content:space-between;gap:12px}
+.stops li:before{content:"";position:absolute;left:-14px;top:12px;width:10px;height:10px;border-radius:50%;background:var(--card);border:2px solid var(--ink)}
+.hours{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;text-align:center;font-size:12px}
+.hours .rc{height:56px;display:flex;align-items:flex-end;justify-content:center}
+.hours .rb{background:var(--blue);width:70%;opacity:.8}
 
-/* Map overlays */
-.temp{background:var(--card);color:var(--ink);border-radius:14px;padding:2px 8px;font:500 13px Roboto,sans-serif;box-shadow:var(--shadow);white-space:nowrap;display:inline-block;transform:translate(-50%,-50%)}
-.slabel span{position:absolute;left:8px;top:-9px;white-space:nowrap;font:500 12px/1.4 Roboto,sans-serif;color:light-dark(#3c4043,#e8eaed);
-  text-shadow:0 0 2px var(--card),0 0 2px var(--card),0 0 3px var(--card),1px 1px 0 var(--card),-1px -1px 0 var(--card),1px -1px 0 var(--card),-1px 1px 0 var(--card);cursor:pointer}
-.slabel span.big{font-weight:700;font-size:13px;color:light-dark(#202124,#fff)}
-#bmwrap{position:fixed;left:12px;bottom:28px;z-index:999}
-#layers{width:72px;height:72px;border-radius:10px;border:2px solid #fff;box-shadow:var(--shadow);background:linear-gradient(135deg,#2e5d3a,#4f7f5b 45%,#8fa38a);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 0 6px;font-size:12px;font-weight:500;text-shadow:0 1px 2px #000}
-#layers svg{width:22px;height:22px;fill:#fff;margin-bottom:2px;filter:drop-shadow(0 1px 1px #000)}
-#bm{position:absolute;left:0;bottom:82px;background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:8px;display:none;gap:6px;grid-template-columns:repeat(4,72px)}
-#bm.on{display:grid}
-#bm button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;padding:4px;border-radius:8px}
-#bm button:hover{background:var(--hover)}
-#bm button[aria-pressed=true]{color:var(--blue);font-weight:500}
-#bm button[aria-pressed=true] .sw{outline:2px solid var(--blue)}
-.sw{width:56px;height:56px;border-radius:8px;display:block}
-.sw-map{background:linear-gradient(160deg,#f4f1ea 40%,#fdd663 41% 45%,#f4f1ea 46% 70%,#aad3df 71%)}
-.sw-streets{background:linear-gradient(20deg,#efe9e1 35%,#fff 36% 40%,#d6e8c4 41% 62%,#f9b35b 63% 66%,#efe9e1 67%)}
-.sw-satellite{background:linear-gradient(135deg,#2e5d3a,#4f7f5b 45%,#8fa38a 70%,#3b4a5a)}
-.sw-osm{background:linear-gradient(200deg,#f2efe9 30%,#e892a2 31% 35%,#f2efe9 36% 58%,#add19e 59%)}
-.leaflet-container{font-family:Roboto,system-ui,sans-serif}
-.leaflet-tooltip{border-radius:8px;border:0;box-shadow:var(--shadow);background:var(--card);color:var(--ink);font-size:13px;padding:4px 10px}
-.leaflet-tooltip:before{display:none}
-.leaflet-control-attribution{font-size:11px;background:light-dark(rgba(255,255,255,.8),rgba(32,33,36,.8))!important;color:var(--sub)}
-.leaflet-control-attribution a{color:var(--blue)}
-
-#toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:1100;background:#323232;color:#fff;padding:12px 18px;border-radius:6px;box-shadow:var(--shadow);max-width:90vw;display:none}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:1100;background:#0b0c2a;color:#fff;padding:12px 18px;border-radius:3px;box-shadow:var(--shadow);max-width:90vw;display:none}
 #toast.on{display:block}
-#loading{position:fixed;top:0;left:0;height:3px;background:var(--blue);z-index:1200;transition:width .3s,opacity .5s;width:0}
+#loading{position:fixed;top:60px;left:0;height:3px;background:#FFD300;z-index:1200;transition:width .3s,opacity .5s;width:0}
 
-@media (max-width:700px){
-  #top{flex-direction:column;gap:0}
-  #search{width:100%}
-  #chips{width:calc(100% + 24px);margin:0 -12px;padding:8px 12px}
-  #wx{top:114px}
-  #panel{top:auto;width:100%;height:62vh;border-radius:16px 16px 0 0;transform:translateY(105%)}
+@media (max-width:760px){
+  header h1,#clock{display:none}
+  #search{max-width:none}
+  #wx span.t{display:none}
+  #panel{top:auto;width:100%;height:60vh;border-radius:8px 8px 0 0;border-right:0;transform:translateY(105%)}
   #panel.on{transform:none}
-  #phead{padding-top:22px}
-  #pclose{top:16px}
-  #radar{bottom:16px;left:94px;transform:none;width:calc(100% - 162px)}
-  #bmwrap{bottom:16px}
-  #layers{width:56px;height:56px;font-size:0}
-  #bm{grid-template-columns:repeat(2,72px)}
-  #ctl{bottom:16px}
+  #live{bottom:40px;left:8px;padding:6px 10px}
+  #radar{left:auto;right:64px;transform:none;bottom:64px;width:calc(100% - 80px)}
+  #ctl{bottom:16px;right:8px}
   .zoom{display:none}
+  .srow{grid-template-columns:120px minmax(0,1fr) 28px}
 }
-@media (prefers-reduced-motion:reduce){#panel{transition:none}}
+@media (prefers-reduced-motion:reduce){#panel{transition:none}#live .pulse{animation:none}}
 </style>
 </head>
 <body>
-<div id="loading"></div>
-<div id="map" role="application" aria-label="Map of London"></div>
-
-<div id="top">
+<header>
+  <button id="menu" aria-label="Line status and filters"><svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></button>
+  <h1>London live trains</h1>
   <div id="search">
-    <div id="sbox">
-      <button class="ib" id="menu" aria-label="Line status and filters"><svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></button>
-      <input id="q" type="search" placeholder="Search stations" autocomplete="off" aria-label="Search stations">
-      <button class="ib" id="qgo" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
-    </div>
+    <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+    <input id="q" type="search" placeholder="Search stations or lines" autocomplete="off" aria-label="Search stations or lines">
     <div id="results" role="listbox"></div>
   </div>
-  <div id="chips"></div>
-</div>
+  <button id="wx" aria-label="Weather details"><span class="ico">…</span><span class="t">--°</span></button>
+  <div id="clock" aria-label="Current time">--:--</div>
+</header>
+<div id="loading"></div>
+<nav id="chips" aria-label="Filters"></nav>
+<div id="map" role="application" aria-label="Live network map of London"></div>
 
-<button id="wx" aria-label="Weather details"><span class="ico">…</span><span><b>--°</b><small>Loading weather</small></span></button>
-
-<div id="bmwrap">
-  <button id="layers" aria-label="Change background map"><svg viewBox="0 0 24 24"><path d="m11.99 18.54-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></svg><span>Layers</span></button>
-  <div id="bm" role="menu" aria-label="Background map"></div>
-</div>
+<div id="live" aria-live="polite"><span class="pulse"></span><span><b id="tcount">–</b> trains live<br><small class="muted" id="tupd">Loading…</small></span></div>
 
 <div id="ctl">
   <button class="fab" id="locate" aria-label="Show my location"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.99 8.99 0 0 0 13 3.06V1h-2v2.06A8.99 8.99 0 0 0 3.06 11H1v2h2.06A8.99 8.99 0 0 0 11 20.94V23h2v-2.06A8.99 8.99 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg></button>
-  <div class="zoom">
+  <div class="zoom" style="display:flex;flex-direction:column;gap:8px">
     <button class="fab" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></button>
     <button class="fab" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg></button>
   </div>
 </div>
 
-<div id="radar">
+<div id="radar" hidden>
   <button class="ib" id="rplay" aria-label="Play rain map"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
   <input id="rslider" type="range" min="0" max="0" value="0" aria-label="Rain map time">
   <span id="rtime">Rain map</span>
@@ -206,21 +187,29 @@ button{cursor:pointer}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
-if (!window.L) { document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;inset:40% 10% auto;z-index:2000;background:#fff;color:#202124;padding:20px;border-radius:12px;box-shadow:0 2px 10px #0004">The map library couldn’t load from cdnjs.cloudflare.com. Check your connection or ad blocker, then reload.</p>'); throw new Error('Leaflet missing'); }
+if (!window.L) { document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;inset:40% 10% auto;z-index:2000;background:#fff;color:#0b0c2a;padding:20px;border-radius:4px;box-shadow:0 2px 10px #0004">The map library couldn’t load from cdnjs.cloudflare.com. Check your connection or ad blocker, then reload.</p>'); throw new Error('Leaflet missing'); }
+
+// ======================================================================
+// Settings and helpers
+// ======================================================================
 const TFL = 'https://api.tfl.gov.uk';
 const MODES = ['tube','elizabeth-line','overground','dlr','tram'];
 const MODE_LABEL = {tube:'Tube','elizabeth-line':'Elizabeth line',overground:'Overground',dlr:'DLR',tram:'Tram'};
 const COLOURS = {
   bakerloo:'#B36305',central:'#E32017',circle:'#FFD300',district:'#00782A','hammersmith-city':'#F3A9BB',
   jubilee:'#A0A5A9',metropolitan:'#9B0056',northern:'#000000',piccadilly:'#003688',victoria:'#0098D4',
-  'waterloo-city':'#95CDBA',elizabeth:'#6950A1',dlr:'#00A4A7',tram:'#84B817','london-overground':'#EE7C0E',
+  'waterloo-city':'#95CDBA',elizabeth:'#6950A1',dlr:'#00A4A7',tram:'#5FB526','london-overground':'#EE7C0E',
   liberty:'#61686B',lioness:'#FAA61A',mildmay:'#0077AD',suffragette:'#5BBD72',weaver:'#823A62',windrush:'#ED1B00'
 };
-const MODE_COLOUR = {tube:'#003688','elizabeth-line':'#6950A1',overground:'#EE7C0E',dlr:'#00A4A7',tram:'#84B817'};
-const CACHE_KEY = 'ldnmap.routes.v1', PREF_KEY = 'ldnmap.prefs.v1';
-const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light'
-          || document.documentElement.dataset.theme === 'dark';
+const MODE_COLOUR = {tube:'#003688','elizabeth-line':'#6950A1',overground:'#EE7C0E',dlr:'#00A4A7',tram:'#5FB526'};
+const DARK_TEXT = new Set(['circle','hammersmith-city','waterloo-city','lioness','jubilee','suffragette']);
+// Average speed between stations (m/s) and time stood at each platform (s), used to place trains
+const SPEED = {tube:11,'elizabeth-line':17,overground:14,dlr:9,tram:7};
+const DWELL = {tube:25,'elizabeth-line':40,overground:35,dlr:20,tram:15};
+const CACHE_KEY = 'ldnmap.net.v2', PREF_KEY = 'ldnmap.prefs.v2', TFL_KEY = 'ldnmap.tflkey';
 
+const root = document.documentElement;
+const isDark = () => root.dataset.theme === 'dark' || (root.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -229,10 +218,10 @@ const store = {
 };
 const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 4500); };
 const progress = p => { const l = $('#loading'); l.style.opacity = p >= 1 ? 0 : 1; l.style.width = (p * 100) + '%'; };
-const TFL_KEY = 'ldnmap.tflkey';
+const hhmm = d => d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
 async function getJSON(url){
   let key = null; try { key = localStorage.getItem(TFL_KEY); } catch {}
-  if (key && url.startsWith('https://api.tfl.gov.uk')) url += (url.includes('?') ? '&' : '?') + 'app_key=' + encodeURIComponent(key);
+  if (key && url.startsWith(TFL)) url += (url.includes('?') ? '&' : '?') + 'app_key=' + encodeURIComponent(key);
   const r = await fetch(url);
   if (!r.ok) throw new Error(r.status + ' from ' + new URL(url).host);
   return r.json();
@@ -240,115 +229,50 @@ async function getJSON(url){
 const cleanName = n => String(n || '')
   .replace(/ (Underground|DLR|Rail|Elizabeth line) Station$/i, '')
   .replace(/ (Tram Stop|Station)$/i, '')
-  .replace(/ \(.*?Line\)$/i, '');
+  .replace(/ \(.*?\)$/i, '').trim();
+const metres = (a, b) => { const k = Math.cos(a.lat * Math.PI / 180); return Math.hypot((b.lat - a.lat) * 111320, (b.lon - a.lon) * 111320 * k); };
+const lineColour = l => (isDark() && l.id === 'northern') ? '#c9ced8' : l.colour;
 
-// Preferences
-const prefs = Object.assign({modes:{tube:true,'elizabeth-line':false,overground:false,dlr:false,tram:false}, radar:true, temps:true, hidden:{}, disruptOnly:false}, store.get(PREF_KEY) || {});
+const prefs = Object.assign({modes:{tube:true,'elizabeth-line':true,overground:false,dlr:false,tram:false}, trains:true, radar:false, temps:false, hidden:{}, disruptOnly:false}, store.get(PREF_KEY) || {});
 const savePrefs = () => store.set(PREF_KEY, prefs);
 
-// Map
-const map = L.map('map', {zoomControl:false, preferCanvas:true, minZoom:9, maxZoom:18, attributionControl:true})
-  .setView([51.5072, -0.1276], 13);
-// ---------- Basemaps (public tile services, with automatic fallback) ----------
-const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-const ESRI = 'Tiles &copy; <a href="https://www.esri.com/">Esri</a>';
-const BASEMAPS = [
-  {id:'map', name:'Map', layers:[[`https://{s}.basemaps.cartocdn.com/rastertiles/${dark ? 'dark_all' : 'voyager'}/{z}/{x}/{y}{r}.png`, {subdomains:'abcd', maxZoom:20, attribution:OSM + ' &copy; <a href="https://carto.com/attributions">CARTO</a>'}]]},
-  {id:'streets', name:'Streets', layers:[['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:ESRI + ', HERE, Garmin, OpenStreetMap contributors'}]]},
-  {id:'satellite', name:'Satellite', layers:[
-    ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:ESRI + ', Maxar, Earthstar Geographics'}],
-    ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom:19}],
-    ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, opacity:.7}]]},
-  {id:'osm', name:'OSM', layers:[['https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:OSM}]]}
-];
-map.attributionControl.addAttribution('Powered by <a href="https://tfl.gov.uk/info-for/open-data-users/">TfL Open Data</a> · Weather and rain <a href="https://open-meteo.com/">Open-Meteo</a>');
-let base = null, baseIdx = 0, baseCheck = null;
-function setBase(i, auto){
-  if (base) base.remove();
-  baseIdx = i;
-  const b = BASEMAPS[i];
-  base = L.layerGroup(b.layers.map(([url, o]) => L.tileLayer(url, Object.assign({crossOrigin:false}, o)))).addTo(map);
-  let ok = 0, bad = 0;
-  const first = base.getLayers()[0];
-  first.on('tileload', () => ok++).on('tileerror', () => bad++);
-  clearTimeout(baseCheck);
-  // If the first few tiles all fail, move on to the next service by itself
-  baseCheck = setTimeout(() => {
-    if (ok === 0 && bad > 0){
-      const next = (i + 1) % BASEMAPS.length;
-      if (next !== (auto ?? i)) { toast(`${b.name} tiles didn’t load, switching to ${BASEMAPS[next].name}`); setBase(next, auto ?? i); }
-      else { toast('No background map could load. Running a connection check…'); runCheck(); }
-    }
-  }, 5000);
-  document.querySelectorAll('#bm button').forEach((x, j) => x.setAttribute('aria-pressed', j === i));
-  prefs.base = b.id; savePrefs();
-}
-setBase(Math.max(0, BASEMAPS.findIndex(b => b.id === prefs.base)));
-$('#bm').innerHTML = BASEMAPS.map((b, j) => `<button aria-pressed="${j === baseIdx}" data-b="${j}"><span class="sw sw-${b.id}"></span>${b.name}</button>`).join('');
-$('#bm').onclick = e => { const b = e.target.closest('[data-b]'); if (b) { setBase(+b.dataset.b); $('#bm').classList.remove('on'); } };
-$('#layers').onclick = e => { e.stopPropagation(); $('#bm').classList.toggle('on'); };
-document.addEventListener('click', e => { if (!e.target.closest('#bmwrap')) $('#bm').classList.remove('on'); });
+setInterval(() => $('#clock').textContent = new Date().toLocaleTimeString('en-GB'), 1000);
 
+// ======================================================================
+// Map (no background tiles: Leaflet is only used for pan, zoom and projection)
+// ======================================================================
+const map = L.map('map', {zoomControl:false, zoomAnimation:false, fadeAnimation:false, markerZoomAnimation:false,
+  zoomSnap:.5, zoomDelta:.5, wheelPxPerZoomLevel:90, minZoom:9.5, maxZoom:17, maxBounds:[[51.1,-0.9],[51.9,0.6]]})
+  .setView([51.512, -0.115], 12);
+map.attributionControl.setPrefix(false).addAttribution('Powered by <a href="https://tfl.gov.uk/info-for/open-data-users/">TfL Open Data</a> · Weather <a href="https://open-meteo.com/">Open-Meteo</a> · Train positions are estimates');
 map.createPane('radar').style.zIndex = 350;
-map.createPane('labels').style.zIndex = 430;
-map.createPane('casing').style.zIndex = 405;
-map.createPane('lines').style.zIndex = 410;
-map.createPane('stations').style.zIndex = 420;
+map.createPane('net').style.zIndex = 420;
 map.createPane('temps').style.zIndex = 640;
-const lineRenderer = L.canvas({pane:'lines', padding:.3});
-const casingRenderer = L.canvas({pane:'casing', padding:.3});
-const stationRenderer = L.canvas({pane:'stations', padding:.3});
-
-$('#zin').onclick = () => map.zoomIn();
-$('#zout').onclick = () => map.zoomOut();
-let me;
+$('#zin').onclick = () => map.zoomIn(1);
+$('#zout').onclick = () => map.zoomOut(1);
+let me = null;
 $('#locate').onclick = () => {
   if (!navigator.geolocation) return toast('Location isn’t available in this browser');
-  navigator.geolocation.getCurrentPosition(p => {
-    const ll = [p.coords.latitude, p.coords.longitude];
-    if (me) me.setLatLng(ll); else me = L.circleMarker(ll, {radius:8, color:'#fff', weight:3, fillColor:'#1a73e8', fillOpacity:1, pane:'temps'}).addTo(map);
-    map.flyTo(ll, 15);
-  }, () => toast('Couldn’t get your location'));
+  navigator.geolocation.getCurrentPosition(p => { me = {lat:p.coords.latitude, lon:p.coords.longitude}; map.flyTo([me.lat, me.lon], 14); }, () => toast('Couldn’t get your location'));
 };
 
-// ---------- TfL data ----------
-const lines = {};   // id -> {id,name,mode,colour,paths,layer,casing,status}
-const stations = {}; // key -> {key,name,lat,lon,ids:Set,lines:Set,marker}
+// The network canvas lives in its own pane and is redrawn whenever the view moves
+const cv = document.createElement('canvas');
+cv.style.position = 'absolute';
+map.getPane('net').appendChild(cv);
+const cx = cv.getContext('2d');
 
-function addStation(sp, lineId){
-  const key = sp.topMostParentId || sp.stationId || sp.id;
-  let s = stations[key];
-  if (!s) s = stations[key] = {key, name:cleanName(sp.name), lat:sp.lat, lon:sp.lon, ids:new Set(), lines:new Set()};
-  s.ids.add(sp.id);
-  s.lines.add(lineId);
-}
+// Approximate course of the Thames, for orientation only
+const THAMES = [[51.404,-0.338],[51.411,-0.309],[51.431,-0.322],[51.446,-0.326],[51.457,-0.308],[51.468,-0.314],[51.481,-0.300],[51.488,-0.282],[51.481,-0.272],[51.473,-0.267],[51.471,-0.254],[51.480,-0.246],[51.488,-0.231],[51.480,-0.221],[51.467,-0.213],[51.463,-0.200],[51.466,-0.187],[51.476,-0.178],[51.482,-0.168],[51.484,-0.150],[51.486,-0.130],[51.494,-0.123],[51.501,-0.122],[51.507,-0.121],[51.509,-0.116],[51.510,-0.104],[51.508,-0.088],[51.506,-0.075],[51.502,-0.061],[51.504,-0.047],[51.509,-0.037],[51.500,-0.030],[51.490,-0.022],[51.485,-0.010],[51.490,-0.003],[51.500,-0.002],[51.508,0.000],[51.508,0.008],[51.500,0.014],[51.494,0.025],[51.497,0.050],[51.496,0.068],[51.506,0.090],[51.510,0.110],[51.502,0.140],[51.490,0.170],[51.478,0.190],[51.468,0.230]];
 
-async function loadRoutes(list){
-  const cached = store.get(CACHE_KEY);
-  const fresh = cached && Date.now() - cached.t < 7 * 864e5 ? cached.d : {};
-  const out = {};
-  let done = 0;
-  const todo = list.filter(l => !fresh[l.id]);
-  // small concurrency to stay friendly with TfL's anonymous rate limit
-  const queue = [...todo];
-  const worker = async () => {
-    while (queue.length){
-      const l = queue.shift();
-      try {
-        const r = await getJSON(`${TFL}/Line/${encodeURIComponent(l.id)}/Route/Sequence/all?serviceTypes=Regular`);
-        out[l.id] = {
-          paths: (r.lineStrings || []).flatMap(s => JSON.parse(s)).map(seg => seg.map(([x,y]) => [+y.toFixed(5), +x.toFixed(5)])),
-          stops: (r.stopPointSequences || []).flatMap(q => q.stopPoint || []).map(p => ({id:p.id, name:p.name, lat:p.lat, lon:p.lon, stationId:p.stationId, topMostParentId:p.topMostParentId}))
-        };
-      } catch (e) { console.warn(l.id, e); }
-      progress(.3 + .7 * (++done / Math.max(todo.length,1)));
-    }
-  };
-  await Promise.all([worker(), worker(), worker(), worker()]);
-  const all = Object.assign({}, fresh, out);
-  if (todo.length && Object.keys(out).length) store.set(CACHE_KEY, {t: cached && Object.keys(fresh).length ? cached.t : Date.now(), d: all});
-  return all;
-}
+// ======================================================================
+// Network data from TfL
+// ======================================================================
+const lines = {};     // id -> {id,name,mode,colour,status,seqs:[[nodeId]], adj:Map(nodeId->Set)}
+const nodes = {};     // naptan id -> {id,name,lat,lon,st}
+const stations = {};  // station key -> {key,name,lat,lon,ids:Set,lines:Set}
+const edges = new Map(); // "stA|stB" -> {a,b,lines:[]}
+let netReady = false;
 
 function sev(st){
   const s = Math.min(...(st || []).map(x => x.statusSeverity ?? 10));
@@ -356,59 +280,8 @@ function sev(st){
   if (s === 9 || s === 7 || s === 8 || s === 0 || s === 17) return 'warn';
   return 'bad';
 }
-
-function drawLine(l){
-  if (!l.paths) return;
-  const weight = l.mode === 'tube' || l.mode === 'elizabeth-line' ? 4 : 3;
-  l.casing = L.polyline(l.paths, {renderer:casingRenderer, color: dark ? '#111' : '#fff', weight:weight + 3, opacity:.9, interactive:false});
-  l.layer = L.polyline(l.paths, {renderer:lineRenderer, color:l.colour, weight, opacity:.95, lineJoin:'round'});
-  l.layer.bindTooltip(() => `${esc(l.name)} · ${esc(statusText(l))}`, {sticky:true});
-  l.layer.on('click', () => showLine(l.id));
-}
-
 const statusText = l => (l.status || []).map(s => s.statusSeverityDescription).filter((v,i,a) => a.indexOf(v) === i).join(', ') || 'Status unknown';
-const lineVisible = l => prefs.modes[l.mode] && !prefs.hidden[l.id];
-
-function refreshLayers(){
-  const z = map.getZoom();
-  for (const l of Object.values(lines)){
-    if (!l.layer) continue;
-    const on = lineVisible(l);
-    const dim = prefs.disruptOnly && sev(l.status) === 'ok';
-    l.layer.setStyle({opacity: dim ? .18 : .95, dashArray: sev(l.status) === 'bad' ? '8 8' : null});
-    for (const lay of [l.casing, l.layer]) on ? lay.addTo(map) : lay.remove();
-  }
-  for (const s of Object.values(stations)){
-    const on = z >= 12 && [...s.lines].some(id => lines[id] && lineVisible(lines[id]));
-    if (on && !s.marker){
-      const inter = s.lines.size > 1;
-      s.marker = L.circleMarker([s.lat, s.lon], {renderer:stationRenderer, radius: inter ? 5 : 3.5, color: dark ? '#e8eaed' : '#202124', weight: inter ? 2 : 1.5, fillColor: dark ? '#202124' : '#fff', fillOpacity:1})
-        .bindTooltip(esc(s.name), {direction:'top', offset:[0,-4]})
-        .on('click', () => showStation(s.key));
-    }
-    if (s.marker) on ? s.marker.addTo(map) : s.marker.remove();
-    s.on = on;
-  }
-  updateLabels();
-  renderChips();
-}
-map.on('zoomend', refreshLayers);
-
-// Station name labels, like a real map: bigger stations from zoom 13, every station from zoom 14
-const labelLayer = L.layerGroup().addTo(map);
-function updateLabels(){
-  labelLayer.clearLayers();
-  const z = map.getZoom();
-  if (z < 13) return;
-  const view = map.getBounds().pad(.1);
-  for (const s of Object.values(stations)){
-    if (!s.on || (z < 14 && s.lines.size < 2) || !view.contains([s.lat, s.lon])) continue;
-    L.marker([s.lat, s.lon], {pane:'labels', interactive:true, keyboard:false,
-      icon:L.divIcon({className:'slabel', iconSize:[0,0], html:`<span class="${s.lines.size > 1 ? 'big' : ''}">${esc(s.name)}</span>`})})
-      .on('click', () => showStation(s.key)).addTo(labelLayer);
-  }
-}
-map.on('moveend', updateLabels);
+const lineVisible = l => l && prefs.modes[l.mode] && !prefs.hidden[l.id];
 
 async function loadStatus(){
   try {
@@ -417,173 +290,539 @@ async function loadStatus(){
       const l = lines[x.id] || (lines[x.id] = {id:x.id, name:x.name, mode:x.modeName, colour: COLOURS[x.id] || MODE_COLOUR[x.modeName] || '#666'});
       l.status = x.lineStatuses;
     }
-    lines._updated = new Date();
-    refreshLayers();
+    loadStatus.at = new Date();
+    renderChips();
     if (panelView === 'status') showStatus();
     return st;
-  } catch (e) {
-    toast('Couldn’t load TfL line status (' + e.message + ')');
-    return [];
+  } catch (e) { toast('Couldn’t load TfL line status (' + e.message + ')'); return []; }
+}
+
+async function loadNetwork(ids){
+  const cached = store.get(CACHE_KEY);
+  const fresh = cached && Date.now() - cached.t < 7 * 864e5 ? cached.d : {};
+  const out = {};
+  const queue = ids.filter(id => !fresh[id]);
+  let done = 0;
+  const worker = async () => {
+    while (queue.length){
+      const id = queue.shift();
+      try {
+        const r = await getJSON(`${TFL}/Line/${encodeURIComponent(id)}/Route/Sequence/all?serviceTypes=Regular`);
+        out[id] = (r.stopPointSequences || []).map(q => (q.stopPoint || []).map(p => ({id:p.id, n:p.name, la:+p.lat.toFixed(5), lo:+p.lon.toFixed(5), st:p.topMostParentId || p.stationId || p.id})));
+      } catch (e) { console.warn(id, e); }
+      progress(.2 + .8 * (++done / Math.max(1, ids.length)));
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  const all = Object.assign({}, fresh, out);
+  if (Object.keys(out).length) store.set(CACHE_KEY, {t: Object.keys(fresh).length ? cached.t : Date.now(), d: all});
+  return all;
+}
+
+function buildNetwork(data){
+  for (const [id, seqs] of Object.entries(data)){
+    const l = lines[id]; if (!l) continue;
+    l.seqs = []; l.adj = new Map(); l.byStation = new Map();
+    for (const seq of seqs){
+      const ids = [];
+      for (const p of seq){
+        if (!nodes[p.id]) nodes[p.id] = {id:p.id, name:cleanName(p.n), lat:p.la, lon:p.lo, st:p.st};
+        const s = stations[p.st] || (stations[p.st] = {key:p.st, name:cleanName(p.n), lat:p.la, lon:p.lo, ids:new Set(), lines:new Set()});
+        s.ids.add(p.id); s.lines.add(id);
+        l.byStation.set(p.st, p.id);
+        if (!l.adj.has(p.id)) l.adj.set(p.id, new Set());
+        ids.push(p.id);
+      }
+      for (let i = 1; i < ids.length; i++){
+        const a = ids[i-1], b = ids[i];
+        if (a === b) continue;
+        l.adj.get(a).add(b); l.adj.get(b).add(a);
+        const sa = nodes[a].st, sb = nodes[b].st;
+        if (sa === sb) continue;
+        const k = sa < sb ? sa + '|' + sb : sb + '|' + sa;
+        const e = edges.get(k) || (edges.set(k, {a: sa < sb ? sa : sb, b: sa < sb ? sb : sa, lines:[]}), edges.get(k));
+        if (!e.lines.includes(id)) e.lines.push(id);
+      }
+      l.seqs.push(ids);
+    }
+  }
+  // Fixed order so shared sections always stack the same way
+  const order = Object.keys(COLOURS);
+  for (const e of edges.values()) e.lines.sort((x, y) => order.indexOf(x) - order.indexOf(y));
+  netReady = true;
+}
+
+// ======================================================================
+// Live trains, estimated from arrival predictions
+// ======================================================================
+const trains = new Map(); // key -> train
+let lastFetch = 0, selTrain = null;
+
+function nodeFor(l, naptan){
+  if (!naptan) return null;
+  if (l.adj.has(naptan)) return naptan;
+  const st = nodes[naptan]?.st || naptan;
+  return l.byStation.get(st) || null;
+}
+function bfs(l, a, b){
+  if (a === b) return [a];
+  const prev = new Map([[a, null]]), q = [a];
+  while (q.length){
+    const x = q.shift();
+    for (const y of l.adj.get(x) || []) if (!prev.has(y)){
+      prev.set(y, x);
+      if (y === b){ const p = [b]; let c = x; while (c) { p.unshift(c); c = prev.get(c); } return p; }
+      q.push(y);
+    }
+  }
+  return null;
+}
+// Pick the neighbour that continues most directly away from `from`
+function straightest(l, at, from, avoid){
+  const cands = [...(l.adj.get(at) || [])].filter(n => n !== avoid);
+  if (!cands.length) return null;
+  if (cands.length === 1 || !from) return cands[0];
+  const A = nodes[at], F = nodes[from], k = Math.cos(A.lat * Math.PI / 180);
+  const dx = (A.lon - F.lon) * k, dy = A.lat - F.lat, dl = Math.hypot(dx, dy) || 1;
+  let best = cands[0], bs = -2;
+  for (const c of cands){
+    const C = nodes[c], ex = (C.lon - A.lon) * k, ey = C.lat - A.lat, s = (dx * ex + dy * ey) / (dl * (Math.hypot(ex, ey) || 1));
+    if (s > bs) { bs = s; best = c; }
+  }
+  return best;
+}
+
+async function loadTrains(){
+  if (!netReady || !prefs.trains) return;
+  const ids = Object.values(lines).filter(l => l.adj && lineVisible(l)).map(l => l.id);
+  if (!ids.length) { trains.clear(); updateLive(); return; }
+  const chunks = []; for (let i = 0; i < ids.length; i += 6) chunks.push(ids.slice(i, i + 6));
+  let preds = [];
+  try {
+    preds = (await Promise.all(chunks.map(c => getJSON(`${TFL}/Line/${c.join(',')}/Arrivals`)))).flat();
+  } catch (e) { $('#tupd').textContent = 'Couldn’t update (' + e.message + ')'; return; }
+  const now = Date.now();
+  lastFetch = now;
+  const groups = new Map();
+  for (const p of preds){
+    if (!p.vehicleId || !lines[p.lineId]?.adj) continue;
+    const k = p.lineId + '|' + p.vehicleId;
+    (groups.get(k) || groups.set(k, []).get(k)).push(p);
+  }
+  const seen = new Set();
+  for (const [k, g] of groups){
+    g.sort((a, b) => a.timeToStation - b.timeToStation);
+    const l = lines[g[0].lineId];
+    const S = nodeFor(l, g[0].naptanId); if (!S) continue;
+    // Which way is it going? The next predicted stop, or else its destination
+    let fwd = null;
+    const nextOther = g.find(p => nodeFor(l, p.naptanId) && nodeFor(l, p.naptanId) !== S);
+    const target = nextOther ? nodeFor(l, nextOther.naptanId) : nodeFor(l, g[0].destinationNaptanId);
+    if (target && target !== S) { const path = bfs(l, S, target); if (path && path.length > 1) fwd = path[1]; }
+    // Walk backwards from the next station to get the stretch of track it is on
+    const back = [];
+    let cur = S, came = fwd;
+    for (let i = 0; i < 4; i++){
+      const nx = came ? straightest(l, cur, came, came) : (l.adj.get(cur)?.size === 1 ? [...l.adj.get(cur)][0] : null);
+      if (!nx || back.includes(nx)) break;
+      back.push(nx); came = cur; cur = nx;
+    }
+    // straightest() measured direction from `came`; for the first step we want the side opposite fwd
+    const t = trains.get(k) || {key:k, disp:null};
+    Object.assign(t, {line:l.id, mode:l.mode, vid:g[0].vehicleId, S, fwd, back, arriveAt: now + g[0].timeToStation * 1000,
+      dest: nodes[nodeFor(l, g[0].destinationNaptanId)]?.name || cleanName(g[0].destinationName || g[0].towards || ''), towards: g[0].towards, loc: g[0].currentLocation, plat: g[0].platformName,
+      preds: g.slice(0, 12).map(p => ({id:p.naptanId, name:nodes[nodeFor(l, p.naptanId)]?.name || cleanName(p.stationName), at: now + p.timeToStation * 1000}))});
+    trains.set(k, t); seen.add(k);
+  }
+  for (const k of [...trains.keys()]) if (!seen.has(k)) trains.delete(k);
+  updateLive();
+  if (panelView === 'train') showTrain(selTrain, true);
+}
+function updateLive(){
+  $('#tcount').textContent = prefs.trains ? trains.size : '–';
+  $('#tupd').textContent = prefs.trains ? (lastFetch ? 'Updated ' + new Date(lastFetch).toLocaleTimeString('en-GB') : 'Loading…') : 'Trains hidden';
+}
+
+// Where should a train be right now? Returns {a,b,f}: fraction f of the way from node a to node b
+function trainPos(t, now){
+  let rem = (t.arriveAt - now) / 1000;
+  const v = SPEED[t.mode] || 11, dwell = DWELL[t.mode] || 25;
+  if (rem <= 0) return {a:t.S, b:t.S, f:0};
+  let B = t.S;
+  for (const A of t.back){
+    const segT = metres(nodes[A], nodes[B]) / v;
+    if (rem <= segT) return {a:A, b:B, f:1 - rem / segT};
+    rem -= segT;
+    if (rem <= dwell) return {a:A, b:A, f:0};
+    rem -= dwell;
+    B = A;
+  }
+  return {a:B, b:B, f:0};
+}
+
+// ======================================================================
+// Drawing
+// ======================================================================
+let pts = {}, labelBoxes = [], trainHits = [], stationHits = [];
+const lw = () => Math.max(2, Math.min(7, (map.getZoom() - 9) * 1.35));
+
+function edgeOffset(sa, sb, lineId, w){
+  const k = sa < sb ? sa + '|' + sb : sb + '|' + sa;
+  const e = edges.get(k); if (!e) return {x:0, y:0};
+  const vis = e.lines.filter(id => lineVisible(lines[id]));
+  const i = vis.indexOf(lineId); if (i < 0) return {x:0, y:0};
+  const off = (i - (vis.length - 1) / 2) * w;
+  const A = pts[e.a], B = pts[e.b]; if (!A || !B) return {x:0, y:0};
+  const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1;
+  return {x: -dy / d * off, y: dx / d * off};
+}
+
+function layout(){
+  const size = map.getSize(), dpr = devicePixelRatio || 1;
+  const tl = map.containerPointToLayerPoint([0, 0]);
+  L.DomUtil.setPosition(cv, tl);
+  cv.width = size.x * dpr; cv.height = size.y * dpr;
+  cv.style.width = size.x + 'px'; cv.style.height = size.y + 'px';
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  pts = {};
+  for (const s of Object.values(stations)){
+    const p = map.latLngToContainerPoint([s.lat, s.lon]);
+    pts[s.key] = {x:p.x, y:p.y};
+  }
+  // Station labels: interchanges first, then the rest, skipping any that would overlap
+  labelBoxes = [];
+  const z = map.getZoom();
+  if (z < 11.5) return;
+  cx.font = `${z >= 14 ? 14 : 12}px ${getComputedStyle(document.body).fontFamily}`;
+  const vis = Object.values(stations).filter(s => [...s.lines].some(id => lineVisible(lines[id])))
+    .map(s => ({s, n:[...s.lines].filter(id => lineVisible(lines[id])).length}))
+    .filter(o => z >= 13 || o.n > 1 || (z >= 12.5))
+    .sort((a, b) => b.n - a.n);
+  const boxes = [];
+  const hit = (b) => boxes.some(o => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+  for (const {s, n} of vis){
+    const p = pts[s.key];
+    if (p.x < -50 || p.y < -20 || p.x > size.x + 50 || p.y > size.y + 20) continue;
+    if (z < 13 && n < 2) continue;
+    const w = cx.measureText(s.name).width, h = z >= 14 ? 16 : 14, r = lw() * (n > 1 ? 1.6 : 1) + 4;
+    for (const [dx, dy, al] of [[r, -h / 2, 'left'], [-r - w, -h / 2, 'left'], [-w / 2, -r - h, 'left'], [-w / 2, r, 'left']]){
+      const b = {x:p.x + dx, y:p.y + dy, w, h};
+      if (!hit(b)) { boxes.push(b); labelBoxes.push({text:s.name, x:b.x, y:b.y + h - 3, big:n > 1}); break; }
+    }
   }
 }
 
-// ---------- Chips ----------
-const ICON = {
-  train:'<svg viewBox="0 0 24 24"><path d="M12 2c-4 0-8 .5-8 4v9.5A3.5 3.5 0 0 0 7.5 19L6 20.5v.5h12v-.5L16.5 19a3.5 3.5 0 0 0 3.5-3.5V6c0-3.5-3.58-4-8-4zM7.5 17a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3.5-7H6V6h5v4zm2 0V6h5v4h-5zm3.5 7a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>',
-  rain:'<svg viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
-  temp:'<svg viewBox="0 0 24 24"><path d="M15 13V5a3 3 0 0 0-6 0v8a5 5 0 1 0 6 0zm-3-9a1 1 0 0 1 1 1v3h-2V5a1 1 0 0 1 1-1z"/></svg>',
-  warn:'<svg viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>'
+function draw(){
+  const size = map.getSize(), z = map.getZoom(), w = lw(), dark = isDark();
+  cx.clearRect(0, 0, size.x, size.y);
+  if (!netReady) return;
+  // Thames
+  const mpp = 156543 * Math.cos(51.5 * Math.PI / 180) / 2 ** z;
+  cx.lineJoin = cx.lineCap = 'round';
+  cx.strokeStyle = dark ? '#16314d' : '#cfe8f7';
+  cx.lineWidth = Math.max(4, 260 / mpp);
+  cx.beginPath();
+  THAMES.forEach(([la, lo], i) => { const p = map.latLngToContainerPoint([la, lo]); i ? cx.lineTo(p.x, p.y) : cx.moveTo(p.x, p.y); });
+  cx.stroke();
+
+  // Lines, side by side where they share track
+  cx.lineWidth = w;
+  for (const e of edges.values()){
+    const vis = e.lines.filter(id => lineVisible(lines[id]));
+    if (!vis.length) continue;
+    const A = pts[e.a], B = pts[e.b];
+    const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
+    vis.forEach((id, i) => {
+      const l = lines[id], off = (i - (vis.length - 1) / 2) * w;
+      cx.globalAlpha = prefs.disruptOnly && sev(l.status) === 'ok' ? .15 : 1;
+      cx.strokeStyle = lineColour(l);
+      cx.setLineDash(sev(l.status) === 'bad' ? [w * 2, w * 1.5] : []);
+      cx.beginPath(); cx.moveTo(A.x + nx * off, A.y + ny * off); cx.lineTo(B.x + nx * off, B.y + ny * off); cx.stroke();
+    });
+  }
+  cx.setLineDash([]); cx.globalAlpha = 1;
+
+  // Stations: ticks for single-line stops, white circles for interchanges
+  stationHits = [];
+  for (const s of Object.values(stations)){
+    const vis = [...s.lines].filter(id => lineVisible(lines[id]));
+    if (!vis.length) continue;
+    const p = pts[s.key];
+    if (p.x < -20 || p.y < -20 || p.x > size.x + 20 || p.y > size.y + 20) continue;
+    if (vis.length > 1){
+      const r = Math.max(w * 1.3, Math.min(vis.length, 4) * w / 2 + 2);
+      cx.beginPath(); cx.arc(p.x, p.y, r, 0, 7);
+      cx.fillStyle = dark ? '#0e1116' : '#fff'; cx.fill();
+      cx.lineWidth = Math.max(1.5, w * .45); cx.strokeStyle = dark ? '#eef0f6' : '#0b0c2a'; cx.stroke();
+      stationHits.push({s, x:p.x, y:p.y, r:r + 4});
+    } else if (z >= 11){
+      const l = lines[vis[0]], nb = [...(l.adj.get(l.byStation.get(s.key)) || [])].map(n => pts[nodes[n].st]).filter(Boolean);
+      let dx = 0, dy = 0;
+      for (const q of nb){ const ex = q.x - p.x, ey = q.y - p.y, d = Math.hypot(ex, ey) || 1; if (dx * ex + dy * ey < 0) { dx -= ex / d; dy -= ey / d; } else { dx += ex / d; dy += ey / d; } }
+      const d = Math.hypot(dx, dy) || 1, tx = -dy / d, ty = dx / d, len = w * 1.4;
+      const o = nb[0] ? edgeOffset(s.key, nodes[[...l.adj.get(l.byStation.get(s.key))][0]].st, l.id, w) : {x:0, y:0};
+      cx.strokeStyle = lineColour(l); cx.lineWidth = w * .9; cx.lineCap = 'butt';
+      cx.beginPath(); cx.moveTo(p.x + o.x, p.y + o.y); cx.lineTo(p.x + o.x + tx * len, p.y + o.y + ty * len); cx.stroke();
+      cx.lineCap = 'round';
+      stationHits.push({s, x:p.x, y:p.y, r:Math.max(8, len + 2)});
+    }
+  }
+
+  // Station names
+  cx.textBaseline = 'alphabetic';
+  const fam = getComputedStyle(document.body).fontFamily;
+  for (const b of labelBoxes){
+    cx.font = `${z >= 14 ? 14 : 12}px ${fam}`;
+    cx.lineWidth = 3.5; cx.strokeStyle = dark ? '#0e1116' : '#fff'; cx.strokeText(b.text, b.x, b.y);
+    cx.fillStyle = dark ? '#dfe5ff' : '#10069F'; cx.fillText(b.text, b.x, b.y);
+  }
+
+  // Trains
+  trainHits = [];
+  if (prefs.trains){
+    const now = Date.now(), L2 = Math.max(13, w * 3.2), H = Math.max(7, w * 1.7);
+    for (const t of trains.values()){
+      const l = lines[t.line]; if (!lineVisible(l)) continue;
+      const pos = trainPos(t, now);
+      const A = nodes[pos.a], B = nodes[pos.b];
+      const lat = A.lat + (B.lat - A.lat) * pos.f, lon = A.lon + (B.lon - A.lon) * pos.f;
+      // ease towards the new estimate after each refresh rather than jumping
+      if (!t.disp) t.disp = {lat, lon};
+      else { t.disp.lat += (lat - t.disp.lat) * .08; t.disp.lon += (lon - t.disp.lon) * .08; }
+      const p = map.latLngToContainerPoint([t.disp.lat, t.disp.lon]);
+      if (p.x < -20 || p.y < -20 || p.x > size.x + 20 || p.y > size.y + 20) continue;
+      const pa = pts[A.st], pb = pts[B.st];
+      const o = A.st !== B.st ? edgeOffset(A.st, B.st, l.id, w) : {x:0, y:0};
+      const ang = pa && pb && A.st !== B.st ? Math.atan2(pb.y - pa.y, pb.x - pa.x) : (t.ang ?? 0);
+      t.ang = ang;
+      const x = p.x + o.x, y = p.y + o.y;
+      cx.save(); cx.translate(x, y); cx.rotate(ang);
+      cx.beginPath(); cx.roundRect(-L2 / 2, -H / 2, L2, H, H / 2);
+      cx.fillStyle = lineColour(l); cx.fill();
+      cx.lineWidth = t === selTrain ? 3 : 1.5; cx.strokeStyle = t === selTrain ? '#FFD300' : (dark ? '#0e1116' : '#fff'); cx.stroke();
+      // nose shows direction of travel
+      cx.beginPath(); cx.arc(L2 / 2 - H / 2, 0, H / 4, 0, 7); cx.fillStyle = dark ? '#0e1116' : '#fff'; cx.fill();
+      cx.restore();
+      trainHits.push({t, x, y, r:Math.max(10, L2 / 2 + 2)});
+    }
+  }
+  if (me){
+    const p = map.latLngToContainerPoint([me.lat, me.lon]);
+    cx.beginPath(); cx.arc(p.x, p.y, 8, 0, 7); cx.fillStyle = '#1a73e8'; cx.fill(); cx.lineWidth = 3; cx.strokeStyle = '#fff'; cx.stroke();
+  }
+}
+
+let raf = 0, lastDraw = 0;
+const tick = (ts) => {
+  raf = requestAnimationFrame(tick);
+  if (document.hidden || ts - lastDraw < 33) return;
+  lastDraw = ts; draw();
 };
+map.on('move zoom resize viewreset', () => { layout(); draw(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { layout(); draw(); });
+new MutationObserver(() => { layout(); draw(); }).observe(root, {attributes:true, attributeFilter:['data-theme']});
+
+// Click and hover on trains and stations
+function pick(e){
+  const p = e.containerPoint;
+  let best = null, bd = 1e9;
+  for (const h of trainHits){ const d = Math.hypot(h.x - p.x, h.y - p.y); if (d < h.r && d < bd) { bd = d; best = {train:h.t}; } }
+  if (best) return best;
+  for (const h of stationHits){ const d = Math.hypot(h.x - p.x, h.y - p.y); if (d < h.r && d < bd) { bd = d; best = {station:h.s}; } }
+  for (const b of labelBoxes){ if (p.x >= b.x && p.x <= b.x + 200 && p.y >= b.y - 14 && p.y <= b.y + 3){ const s = Object.values(stations).find(s => s.name === b.text); if (s && !best) best = {station:s}; } }
+  return best;
+}
+map.on('click', e => { const h = pick(e); if (h?.train) showTrain(h.train); else if (h?.station) showStation(h.station.key); });
+map.on('mousemove', e => { map.getContainer().style.cursor = pick(e) ? 'pointer' : ''; });
+
+// ======================================================================
+// Filter bar
+// ======================================================================
 function renderChips(){
   const all = Object.values(lines).filter(l => l.id);
   const bad = m => all.filter(l => l.mode === m && sev(l.status) !== 'ok').length;
   const totalBad = all.filter(l => prefs.modes[l.mode] && sev(l.status) !== 'ok').length;
-  const chip = (id, on, label, icon, n) => `<button class="chip" data-c="${id}" aria-pressed="${!!on}">${icon || ''}${label}${n ? `<span class="badge">${n}</span>` : ''}</button>`;
+  const chip = (id, on, label, col, n) => `<button class="chip" data-c="${id}" aria-pressed="${!!on}" style="--c:${col}"><i></i>${label}${n ? `<span class="badge">${n}</span>` : ''}</button>`;
   $('#chips').innerHTML =
-    MODES.map(m => chip('mode:' + m, prefs.modes[m], m === 'tube' ? 'Tube lines' : MODE_LABEL[m], m === 'tube' ? ICON.train : `<span class="dot" style="background:${MODE_COLOUR[m]}"></span>`, prefs.modes[m] ? bad(m) : 0)).join('') +
-    chip('disrupt', prefs.disruptOnly, 'Disruptions', ICON.warn, totalBad) +
-    chip('radar', prefs.radar, 'Rain map', ICON.rain) +
-    chip('temps', prefs.temps, 'Temperature', ICON.temp);
+    MODES.map(m => chip('mode:' + m, prefs.modes[m], m === 'tube' ? 'Tube lines' : MODE_LABEL[m], MODE_COLOUR[m], prefs.modes[m] ? bad(m) : 0)).join('') +
+    '<span class="sep"></span>' +
+    chip('trains', prefs.trains, 'Live trains', '#FFD300') +
+    chip('disrupt', prefs.disruptOnly, 'Disruptions', '#DC241F', totalBad) +
+    '<span class="sep"></span>' +
+    chip('radar', prefs.radar, 'Rain map', '#0098D4') +
+    chip('temps', prefs.temps, 'Temperature', '#ED1B00');
 }
-$('#chips').onclick = e => {
+$('#chips').onclick = async e => {
   const b = e.target.closest('.chip'); if (!b) return;
   const c = b.dataset.c;
-  if (c.startsWith('mode:')) prefs.modes[c.slice(5)] = !prefs.modes[c.slice(5)];
-  else if (c === 'disrupt') { prefs.disruptOnly = !prefs.disruptOnly; if (prefs.disruptOnly) showStatus(); }
-  else if (c === 'radar') { prefs.radar = !prefs.radar; setRadar(); }
-  else if (c === 'temps') { prefs.temps = !prefs.temps; setTemps(); }
-  savePrefs(); refreshLayers();
+  if (c.startsWith('mode:')) {
+    const m = c.slice(5); prefs.modes[m] = !prefs.modes[m];
+    savePrefs(); renderChips(); layout(); draw();
+    if (prefs.modes[m]) { await ensureNetwork(); loadTrains(); }
+    return;
+  }
+  if (c === 'trains') { prefs.trains = !prefs.trains; if (prefs.trains) loadTrains(); updateLive(); }
+  if (c === 'disrupt') { prefs.disruptOnly = !prefs.disruptOnly; if (prefs.disruptOnly) showStatus(); }
+  if (c === 'radar') { prefs.radar = !prefs.radar; prefs.radar && !frames.length ? loadRadar() : setRadar(); }
+  if (c === 'temps') { prefs.temps = !prefs.temps; prefs.temps && !forecast ? loadWeather() : setTemps(); }
+  savePrefs(); renderChips(); layout(); draw();
 };
 
-// ---------- Panel ----------
-let panelView = null, arrivalsTimer = null;
+// ======================================================================
+// Side panel
+// ======================================================================
+let panelView = null, arrivalsTimer = null, trainTimer = null;
 function openPanel(title, sub, html, view){
   panelView = view;
+  clearInterval(arrivalsTimer); clearInterval(trainTimer);
+  if (view !== 'train') selTrain = null;
   $('#phead h2').textContent = title;
   $('#phead p').textContent = sub || '';
   $('#pbody').innerHTML = html;
   $('#panel').classList.add('on');
 }
-$('#pclose').onclick = () => { $('#panel').classList.remove('on'); panelView = null; clearInterval(arrivalsTimer); };
+$('#pclose').onclick = () => { $('#panel').classList.remove('on'); panelView = null; selTrain = null; clearInterval(arrivalsTimer); clearInterval(trainTimer); };
 $('#menu').onclick = () => panelView === 'status' ? $('#pclose').onclick() : showStatus();
+const lineBlock = l => `<span class="ln${DARK_TEXT.has(l.id) ? ' dk' : ''}" style="--c:${esc(l.colour)}">${esc(l.name)}</span>`;
+const pill = l => `<span class="pill" style="background:${esc(l.colour)};${DARK_TEXT.has(l.id) ? 'color:#0b0c2a' : ''}">${esc(l.name)}</span>`;
 
-function lineRow(l){
-  const s = sev(l.status);
-  const reasons = (l.status || []).map(x => x.reason).filter(Boolean).filter((v,i,a) => a.indexOf(v) === i);
-  return `<label class="lrow"><input type="checkbox" data-l="${esc(l.id)}" ${prefs.hidden[l.id] ? '' : 'checked'} ${prefs.modes[l.mode] ? '' : 'disabled'}>
-    <span class="bar" style="background:${esc(l.colour)}"></span>
-    <span class="m"><span>${esc(l.name)}</span><small class="st ${s}">${esc(statusText(l))}</small>${reasons.length ? `<div class="reason">${esc(reasons[0])}</div>` : ''}</span></label>`;
-}
 function showStatus(){
-  clearInterval(arrivalsTimer);
   const all = Object.values(lines).filter(l => l.id);
   const groups = MODES.map(m => {
-    const ls = all.filter(l => l.mode === m).sort((a,b) => (sev(a.status) === 'ok') - (sev(b.status) === 'ok') || a.name.localeCompare(b.name));
+    const ls = all.filter(l => l.mode === m).sort((a, b) => (sev(a.status) === 'ok') - (sev(b.status) === 'ok') || a.name.localeCompare(b.name));
     if (!ls.length) return '';
-    return `<div class="sec"><h3>${MODE_LABEL[m]}${prefs.modes[m] ? '' : ' (turned off)'}</h3></div>${ls.map(lineRow).join('')}`;
+    return `<div class="sec"><h3>${MODE_LABEL[m]}${prefs.modes[m] ? '' : ' <span class="muted">(turned off)</span>'}</h3></div>` + ls.map(l => {
+      const reasons = (l.status || []).map(x => x.reason).filter(Boolean).filter((v,i,a) => a.indexOf(v) === i);
+      return `<div class="srow">${lineBlock(l)}<span class="ss"><span class="st ${sev(l.status)}">${esc(statusText(l))}</span>${reasons.length ? `<small>${esc(reasons[0])}</small>` : ''}</span>
+        <label title="Show on map"><input type="checkbox" data-l="${esc(l.id)}" ${prefs.hidden[l.id] ? '' : 'checked'} ${prefs.modes[l.mode] ? '' : 'disabled'} aria-label="Show ${esc(l.name)} on map"></label></div>`;
+    }).join('');
   }).join('');
-  const t = lines._updated ? lines._updated.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}) : '';
-  openPanel('Line status', t ? 'Live from TfL · updated ' + t : 'Loading…',
+  openPanel('Line status', loadStatus.at ? 'Live from TfL · updated ' + hhmm(loadStatus.at) : 'Loading…',
     `<div class="toolbar"><button class="tbtn" data-a="all">Show all lines</button><button class="tbtn" data-a="bad">Only disrupted lines</button><button class="tbtn" data-a="check">Connection check</button></div>${groups || '<p class="sec muted">No line data yet.</p>'}`, 'status');
 }
 $('#pbody').addEventListener('change', e => {
   const id = e.target.dataset?.l; if (!id) return;
   if (e.target.checked) delete prefs.hidden[id]; else prefs.hidden[id] = true;
-  savePrefs(); refreshLayers();
+  savePrefs(); layout(); draw(); loadTrains();
 });
 $('#pbody').addEventListener('click', e => {
   const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
   const all = Object.values(lines).filter(l => l.id);
-  if (a === 'all') prefs.hidden = {};
   if (a === 'check') return runCheck();
-  if (a === 'bad') { prefs.hidden = {}; for (const l of all) if (sev(l.status) === 'ok') prefs.hidden[l.id] = true; }
   if (a.startsWith('st:')) return showStation(a.slice(3));
-  savePrefs(); refreshLayers(); showStatus();
+  if (a.startsWith('ln:')) return showLine(a.slice(3));
+  if (a === 'all') prefs.hidden = {};
+  if (a === 'bad') { prefs.hidden = {}; for (const l of all) if (sev(l.status) === 'ok') prefs.hidden[l.id] = true; }
+  savePrefs(); layout(); draw(); showStatus(); loadTrains();
 });
+
+function fitStations(list){
+  if (!list.length) return;
+  const b = L.latLngBounds(list.map(s => [s.lat, s.lon]));
+  map.fitBounds(b, {paddingTopLeft:[innerWidth > 760 ? 420 : 20, 40], paddingBottomRight:[20, innerWidth > 760 ? 40 : innerHeight * .6]});
+}
 
 function showLine(id){
   const l = lines[id]; if (!l) return;
   const reasons = (l.status || []).map(x => x.reason).filter(Boolean).filter((v,i,a) => a.indexOf(v) === i);
-  const sts = Object.values(stations).filter(s => s.lines.has(id)).sort((a,b) => a.name.localeCompare(b.name));
-  clearInterval(arrivalsTimer);
+  const sts = Object.values(stations).filter(s => s.lines.has(id)).sort((a, b) => a.name.localeCompare(b.name));
+  const running = [...trains.values()].filter(t => t.line === id).length;
   openPanel(l.name, MODE_LABEL[l.mode] || l.mode,
-    `<div class="sec"><span class="pill" style="background:${esc(l.colour)}">${esc(l.name)}</span>
-      <div class="st ${sev(l.status)}" style="font-size:16px;margin-top:6px">${esc(statusText(l))}</div>
-      ${reasons.map(r => `<p class="reason">${esc(r)}</p>`).join('')}</div>
+    `<div class="srow">${lineBlock(l)}<span class="ss"><span class="st ${sev(l.status)}">${esc(statusText(l))}</span>${reasons.map(r => `<small>${esc(r)}</small>`).join('')}</span><span></span></div>
+     <div class="sec">${prefs.trains ? `<b>${running}</b> trains running now` : ''}</div>
      <div class="sec"><h3>${sts.length} stations</h3></div>
-     ${sts.map(s => `<button class="lrow" data-a="st:${esc(s.key)}"><span class="m">${esc(s.name)}</span></button>`).join('')}`, 'line');
-  if (l.layer) map.fitBounds(l.layer.getBounds(), {paddingTopLeft:[innerWidth > 700 ? 420 : 20, 80], paddingBottomRight:[20, 80]});
+     ${sts.map(s => `<button class="lrow" data-a="st:${esc(s.key)}">${esc(s.name)}</button>`).join('')}`, 'line');
+  if (!lineVisible(l)) { prefs.modes[l.mode] = true; delete prefs.hidden[l.id]; savePrefs(); renderChips(); layout(); }
+  fitStations(sts);
 }
 
 async function showStation(key){
   const s = stations[key]; if (!s) return;
   const ls = [...s.lines].map(id => lines[id]).filter(Boolean);
-  const pills = ls.map(l => `<span class="pill" style="background:${esc(l.colour)};${l.id === 'circle' || l.id === 'lioness' ? 'color:#000' : ''}">${esc(l.name)}</span>`).join('');
-  const sub = ls.map(l => MODE_LABEL[l.mode]).filter((v,i,a) => a.indexOf(v) === i).join(' · ');
-  openPanel(s.name, sub, `<div class="sec">${pills}</div><div class="sec"><h3>Live departures</h3></div><div id="arr"><p class="sec muted">Loading live arrivals…</p></div>`, 'station');
-  map.flyTo([s.lat, s.lon], Math.max(map.getZoom(), 15), {duration:.6});
+  openPanel(s.name, ls.map(l => MODE_LABEL[l.mode]).filter((v,i,a) => a.indexOf(v) === i).join(' · '),
+    `<div class="sec">${ls.map(pill).join('')}</div><div id="arr"><p class="sec muted">Loading live departures…</p></div>`, 'station');
+  map.setView([s.lat, s.lon], Math.max(map.getZoom(), 14));
   const load = async () => {
     try {
       const res = (await Promise.all([...s.ids].map(id => getJSON(`${TFL}/StopPoint/${encodeURIComponent(id)}/Arrivals`).catch(() => [])))).flat();
       const seen = new Set();
-      const arr = res.filter(a => !seen.has(a.vehicleId + a.platformName + a.lineId) && seen.add(a.vehicleId + a.platformName + a.lineId))
-        .sort((a,b) => a.timeToStation - b.timeToStation);
+      const arr = res.filter(a => { const k = a.vehicleId + a.platformName + a.lineId; return !seen.has(k) && seen.add(k); }).sort((a, b) => a.timeToStation - b.timeToStation);
       const box = $('#arr'); if (!box || panelView !== 'station') return;
-      if (!arr.length) { box.innerHTML = '<p class="sec muted">No live arrivals right now.</p>'; return; }
+      if (!arr.length) { box.innerHTML = '<p class="sec muted">No live departures right now.</p>'; return; }
       const byPlat = {};
       for (const a of arr) (byPlat[a.platformName || 'Platform'] ||= []).push(a);
-      box.innerHTML = Object.entries(byPlat).sort(([a],[b]) => a.localeCompare(b, 'en', {numeric:true})).map(([p, list]) =>
+      box.innerHTML = Object.entries(byPlat).sort(([a], [b]) => a.localeCompare(b, 'en', {numeric:true})).map(([p, list]) =>
         `<div class="sec"><h3>${esc(p)}</h3></div>` + list.slice(0, 4).map(a => {
-          const m = Math.floor(a.timeToStation / 60);
-          const col = COLOURS[a.lineId] || '#666';
-          return `<div class="row"><span class="bar" style="background:${esc(col)}"></span>
+          const m = Math.floor(a.timeToStation / 60), t = trains.get(a.lineId + '|' + a.vehicleId);
+          return `<div class="row"${t ? ` data-train="${esc(t.key)}" style="cursor:pointer"` : ''}><span class="bar" style="background:${esc(COLOURS[a.lineId] || '#666')}"></span>
             <span class="m">${esc(cleanName(a.destinationName || a.towards || 'Check front of train'))}<small>${esc(a.lineName)}${a.currentLocation ? ' · ' + esc(a.currentLocation) : ''}</small></span>
             <span class="t">${m < 1 ? 'Due' : m + ' min'}</span></div>`;
-        }).join('')).join('') +
-        `<p class="sec muted">Updated ${new Date().toLocaleTimeString('en-GB')} · refreshes every 30 seconds</p>`;
-    } catch (e) {
-      const box = $('#arr'); if (box) box.innerHTML = `<p class="sec muted">Couldn’t load arrivals (${esc(e.message)}).</p>`;
-    }
+        }).join('')).join('') + `<p class="sec muted">Updated ${new Date().toLocaleTimeString('en-GB')} · refreshes every 30 seconds</p>`;
+    } catch (e) { const box = $('#arr'); if (box) box.innerHTML = `<p class="sec muted">Couldn’t load departures (${esc(e.message)}).</p>`; }
   };
-  clearInterval(arrivalsTimer);
   await load();
   arrivalsTimer = setInterval(() => panelView === 'station' ? load() : clearInterval(arrivalsTimer), 30000);
 }
+$('#pbody').addEventListener('click', e => { const k = e.target.closest('[data-train]')?.dataset.train; if (k && trains.get(k)) showTrain(trains.get(k)); });
 
-// ---------- Search ----------
-let hits = [], sel = -1;
+function showTrain(t, quiet){
+  if (!t || !trains.has(t.key)) { if (panelView === 'train') openPanel('Train', 'This train has left the live feed', '<p class="sec muted">It may have reached the end of its journey.</p>', 'train'); return; }
+  const l = lines[t.line], now = Date.now();
+  const next = t.preds[0], mins = Math.max(0, Math.round((next.at - now) / 60000));
+  const scroll = $('#pbody').scrollTop;
+  openPanel(`${l.name} to ${t.dest || 'unknown'}`, MODE_LABEL[l.mode] + (t.vid ? ' · train ' + t.vid : ''),
+    `<div class="sec">${pill(l)}</div>
+     <div class="sec"><div style="font-size:20px">${mins < 1 ? 'Arriving at' : 'Next stop:'} ${esc(next.name)}${mins >= 1 ? ` in ${mins} min` : ''}</div>
+       ${t.loc ? `<p class="muted" style="margin:4px 0 0">${esc(t.loc)}</p>` : ''}</div>
+     <div class="sec"><h3>Upcoming stops</h3></div>
+     <ul class="stops" style="--c:${esc(l.colour)}">${t.preds.map(p => { const m = Math.max(0, Math.round((p.at - now) / 60000)); return `<li><span>${esc(p.name)}</span><span class="muted">${m < 1 ? 'Due' : m + ' min'} · ${hhmm(new Date(p.at))}</span></li>`; }).join('')}</ul>
+     <p class="sec muted">Positions between stations are estimated from TfL’s arrival predictions.</p>`, 'train');
+  selTrain = t;
+  $('#pbody').scrollTop = scroll;
+  if (!quiet && t.disp) map.panTo([t.disp.lat, t.disp.lon]);
+  trainTimer = setInterval(() => panelView === 'train' ? showTrain(selTrain, true) : clearInterval(trainTimer), 15000);
+}
+
+// ======================================================================
+// Search
+// ======================================================================
+let sel = -1;
 function runSearch(){
-  const q = $('#q').value.trim().toLowerCase();
-  const r = $('#results');
+  const q = $('#q').value.trim().toLowerCase(), r = $('#results');
   if (!q) { r.classList.remove('on'); return; }
-  hits = Object.values(stations).filter(s => s.name.toLowerCase().includes(q))
-    .sort((a,b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q) || a.name.localeCompare(b.name)).slice(0, 8);
-  const lineHits = Object.values(lines).filter(l => l.id && l.name.toLowerCase().includes(q)).slice(0, 3);
+  const hits = Object.values(stations).filter(s => s.name.toLowerCase().includes(q))
+    .sort((a, b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q) || a.name.localeCompare(b.name)).slice(0, 8);
+  const lh = Object.values(lines).filter(l => l.id && l.name.toLowerCase().includes(q)).slice(0, 3);
   sel = -1;
-  r.innerHTML = lineHits.map(l => `<button data-line="${esc(l.id)}"><span class="dot" style="background:${esc(l.colour)}"></span><span>${esc(l.name)}<small>${esc(MODE_LABEL[l.mode] || '')} line · ${esc(statusText(l))}</small></span></button>`).join('') +
-    hits.map(s => `<button data-st="${esc(s.key)}"><span class="dots">${[...s.lines].slice(0,4).map(id => `<span class="dot" style="background:${esc(lines[id]?.colour || '#666')}"></span>`).join('')}</span><span>${esc(s.name)}<small>${[...s.lines].map(id => esc(lines[id]?.name || id)).join(', ')}</small></span></button>`).join('') ||
-    '<p class="sec muted">No stations found</p>';
+  r.innerHTML = lh.map(l => `<button data-line="${esc(l.id)}"><span class="bar" style="background:${esc(l.colour)};height:28px"></span><span>${esc(l.name)}<small>${esc(MODE_LABEL[l.mode] || '')} · ${esc(statusText(l))}</small></span></button>`).join('') +
+    hits.map(s => `<button data-st="${esc(s.key)}"><span style="display:flex;gap:2px">${[...s.lines].slice(0, 5).map(id => `<span class="bar" style="background:${esc(lines[id]?.colour || '#666')};height:28px"></span>`).join('')}</span><span>${esc(s.name)}<small>${[...s.lines].map(id => esc(lines[id]?.name || id)).join(', ')}</small></span></button>`).join('') ||
+    `<p class="sec muted">${netReady ? 'No stations found' : 'Still loading the network…'}</p>`;
   r.classList.add('on');
 }
 $('#q').addEventListener('input', runSearch);
 $('#q').addEventListener('keydown', e => {
   const bs = [...$('#results').querySelectorAll('button')];
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length; bs.forEach((b,i) => b.classList.toggle('sel', i === sel)); }
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && bs.length){ e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length; bs.forEach((b, i) => b.classList.toggle('sel', i === sel)); }
   if (e.key === 'Enter') (bs[sel] || bs[0])?.click();
   if (e.key === 'Escape') $('#results').classList.remove('on');
 });
-$('#qgo').onclick = () => { runSearch(); $('#results button')?.click(); };
-$('#results').onclick = e => {
+$('#results').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
   $('#results').classList.remove('on');
-  if (b.dataset.st) { const s = stations[b.dataset.st]; $('#q').value = s.name; for (const id of s.lines) { const l = lines[id]; if (l && !prefs.modes[l.mode]) { prefs.modes[l.mode] = true; } } savePrefs(); refreshLayers(); showStation(b.dataset.st); }
-  if (b.dataset.line) { const l = lines[b.dataset.line]; $('#q').value = l.name; prefs.modes[l.mode] = true; delete prefs.hidden[l.id]; savePrefs(); refreshLayers(); showLine(l.id); }
+  if (b.dataset.st) {
+    const s = stations[b.dataset.st]; $('#q').value = s.name;
+    let changed = false;
+    for (const id of s.lines) { const l = lines[id]; if (l && !prefs.modes[l.mode]) { prefs.modes[l.mode] = true; changed = true; } }
+    if (changed) { savePrefs(); renderChips(); layout(); loadTrains(); }
+    showStation(s.key);
+  }
+  if (b.dataset.line) { $('#q').value = lines[b.dataset.line].name; showLine(b.dataset.line); await ensureNetwork(); loadTrains(); }
 };
 document.addEventListener('click', e => { if (!e.target.closest('#search')) $('#results').classList.remove('on'); });
 
-// ---------- Weather: rain map (Open-Meteo, no API key) ----------
-// A grid of points over London; each 15-minute rainfall value becomes one pixel,
-// and the browser smooths the grid into a radar-style overlay.
+// ======================================================================
+// Weather: rain map from Open-Meteo (no key needed)
+// ======================================================================
 const RG = {s:51.26, n:51.74, w:-0.58, e:0.34, cols:16, rows:12};
 let frames = [], frameImgs = [], fi = 0, playing = null, rainOverlay = null;
 function rainColour(mmh){
@@ -602,10 +841,8 @@ async function loadRadar(){
     }
     const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.join(',')}&longitude=${lon.join(',')}&minutely_15=precipitation&past_minutely_15=8&forecast_minutely_15=8&timezone=Europe%2FLondon`);
     const pts = Array.isArray(d) ? d : [d];
-    const times = pts[0].minutely_15.time;
     const now = Date.now();
-    frames = times.map((t, k) => ({t, forecast: new Date(t).getTime() > now, vals: pts.map(p => (p.minutely_15.precipitation[k] ?? 0) * 4)}));
-    // Draw each frame: a tiny canvas of grid pixels, scaled up smoothly
+    frames = pts[0].minutely_15.time.map((t, k) => ({t, forecast: new Date(t).getTime() > now, vals: pts.map(p => (p.minutely_15.precipitation[k] ?? 0) * 4)}));
     const small = document.createElement('canvas'); small.width = RG.cols; small.height = RG.rows;
     const big = document.createElement('canvas'); big.width = RG.cols * 24; big.height = RG.rows * 24;
     const sx = small.getContext('2d'), bx = big.getContext('2d');
@@ -620,11 +857,10 @@ async function loadRadar(){
     });
     frames.forEach(f => f.wet = f.vals.some(v => v >= 0.1));
     $('#rslider').max = Math.max(frames.length - 1, 0);
-    const last = frames.map(f => f.forecast).indexOf(true);
-    fi = last > 0 ? last - 1 : frames.length - 1;
-    // grid points are pixel centres, so stretch the image half a cell past them
+    const firstFc = frames.findIndex(f => f.forecast);
+    fi = firstFc > 0 ? firstFc - 1 : frames.length - 1;
     const hy = (RG.n - RG.s) / (RG.rows - 1) / 2, hx = (RG.e - RG.w) / (RG.cols - 1) / 2;
-    if (!rainOverlay) rainOverlay = L.imageOverlay(frameImgs[fi], [[RG.s - hy, RG.w - hx], [RG.n + hy, RG.e + hx]], {pane:'radar', opacity:.6, interactive:false});
+    if (!rainOverlay) rainOverlay = L.imageOverlay(frameImgs[fi], [[RG.s - hy, RG.w - hx], [RG.n + hy, RG.e + hx]], {pane:'radar', opacity:.55, interactive:false});
     setRadar();
   } catch (e) { $('#rtime').textContent = 'Rain map unavailable'; toast('Couldn’t load the rain map (' + e.message + ')'); }
 }
@@ -652,115 +888,103 @@ $('#rplay').onclick = () => {
 };
 $('#rslider').oninput = e => { stopPlay(); showFrame(+e.target.value); };
 
-// ---------- Weather: temperatures + forecast ----------
+// ======================================================================
+// Weather: temperatures and forecast
+// ======================================================================
 const PLACES = [['Central',51.5072,-0.1276],['Camden',51.539,-0.1426],['Hackney',51.545,-0.0553],['Stratford',51.5413,-0.0032],['Greenwich',51.4826,-0.0077],['Brixton',51.4613,-0.1156],['Wimbledon',51.4214,-0.2064],['Richmond',51.4613,-0.3037],['Ealing',51.513,-0.3089],['Harrow',51.5806,-0.3420],['Barnet',51.6252,-0.1517],['Walthamstow',51.5886,-0.0118],['Romford',51.5768,0.1801],['Croydon',51.3762,-0.0982],['Bromley',51.4039,0.0198],['Heathrow',51.47,-0.4543],['Canary Wharf',51.5054,-0.0235],['Uxbridge',51.5461,-0.4787]];
 const WMO = c => c === 0 ? ['☀️','Clear'] : c <= 2 ? ['🌤️','Partly cloudy'] : c === 3 ? ['☁️','Overcast'] : c <= 48 ? ['🌫️','Fog'] : c <= 57 ? ['🌦️','Drizzle'] : c <= 67 ? ['🌧️','Rain'] : c <= 77 ? ['🌨️','Snow'] : c <= 82 ? ['🌧️','Showers'] : c <= 86 ? ['🌨️','Snow showers'] : ['⛈️','Thunderstorm'];
 const tempLayer = L.layerGroup();
 let forecast = null;
 async function loadWeather(){
   try {
-    const lat = PLACES.map(p => p[1]).join(','), lon = PLACES.map(p => p[2]).join(',');
-    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m,apparent_temperature,precipitation&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=12&timezone=Europe%2FLondon&wind_speed_unit=mph`);
+    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${PLACES.map(p => p[1]).join(',')}&longitude=${PLACES.map(p => p[2]).join(',')}&current=temperature_2m,weather_code,wind_speed_10m,apparent_temperature,precipitation&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=12&timezone=Europe%2FLondon&wind_speed_unit=mph`);
     const arr = Array.isArray(d) ? d : [d];
     tempLayer.clearLayers();
     arr.forEach((w, i) => {
-      const [name, la, lo] = PLACES[i];
-      const [ic] = WMO(w.current.weather_code);
-      L.marker([la, lo], {pane:'temps', interactive:true, keyboard:false, icon:L.divIcon({className:'', iconSize:[0,0], html:`<span class="temp">${ic} ${Math.round(w.current.temperature_2m)}°</span>`})})
-        .bindTooltip(`${esc(name)}: ${esc(WMO(w.current.weather_code)[1])}, wind ${Math.round(w.current.wind_speed_10m)} mph`)
-        .addTo(tempLayer);
+      const [name, la, lo] = PLACES[i], [ic, txt] = WMO(w.current.weather_code);
+      L.marker([la, lo], {pane:'temps', keyboard:false, icon:L.divIcon({className:'', iconSize:[0,0], html:`<span class="temp">${ic} ${Math.round(w.current.temperature_2m)}°</span>`})})
+        .bindTooltip(`${esc(name)}: ${esc(txt)}, wind ${Math.round(w.current.wind_speed_10m)} mph`).addTo(tempLayer);
     });
     forecast = arr[0];
     const c = forecast.current, [ic, txt] = WMO(c.weather_code);
-    $('#wx').innerHTML = `<span class="ico">${ic}</span><span><b>${Math.round(c.temperature_2m)}°C</b><small>${esc(txt)} · London</small></span>`;
+    $('#wx').innerHTML = `<span class="ico">${ic}</span><span class="t">${Math.round(c.temperature_2m)}°C ${esc(txt)}</span>`;
     setTemps();
     if (panelView === 'weather') showWeather();
-  } catch (e) { $('#wx small').textContent = 'Weather unavailable'; toast('Couldn’t load weather (' + e.message + ')'); }
+  } catch (e) { $('#wx .t').textContent = 'Weather unavailable'; }
 }
 function setTemps(){ prefs.temps ? tempLayer.addTo(map) : tempLayer.remove(); }
 function showWeather(){
   if (!forecast) return;
-  clearInterval(arrivalsTimer);
   const c = forecast.current, h = forecast.hourly, [ic, txt] = WMO(c.weather_code);
-  const hrs = h.time.slice(0, 12).map((t, i) => ({t:t.slice(11,13), temp:h.temperature_2m[i], p:h.precipitation_probability[i] ?? 0, ic:WMO(h.weather_code[i])[0]}));
+  const hrs = h.time.slice(0, 12).map((t, i) => ({t:t.slice(11, 13), temp:h.temperature_2m[i], p:h.precipitation_probability[i] ?? 0, ic:WMO(h.weather_code[i])[0]}));
   openPanel('Weather in London', 'Live from Open-Meteo',
-    `<div class="sec" style="display:flex;gap:16px;align-items:center"><span style="font-size:52px">${ic}</span>
-       <div><div style="font-size:44px;line-height:1">${Math.round(c.temperature_2m)}°C</div><div class="muted">${esc(txt)} · feels like ${Math.round(c.apparent_temperature)}°</div>
+    `<div class="sec" style="display:flex;gap:16px;align-items:center"><span style="font-size:48px">${ic}</span>
+       <div><div style="font-size:40px;line-height:1">${Math.round(c.temperature_2m)}°C</div><div class="muted">${esc(txt)} · feels like ${Math.round(c.apparent_temperature)}°</div>
        <div class="muted">Wind ${Math.round(c.wind_speed_10m)} mph · rain now ${c.precipitation} mm</div></div></div>
      <div class="sec"><h3>Next 12 hours</h3>
        <div class="hours">${hrs.map(x => `<div>${x.ic}<br>${Math.round(x.temp)}°</div>`).join('')}</div>
-       <div class="hours" style="margin-top:8px">${hrs.map(x => `<div class="rc"><div><div class="rb" style="height:${Math.max(2, x.p * .6)}px"></div></div></div>`).join('')}</div>
+       <div class="hours" style="margin-top:8px">${hrs.map(x => `<div class="rc"><div class="rb" style="height:${Math.max(2, x.p * .55)}px"></div></div>`).join('')}</div>
        <div class="hours muted">${hrs.map(x => `<div>${x.p}%</div>`).join('')}</div>
-       <div class="hours" style="margin-top:4px">${hrs.map(x => `<div class="muted">${x.t}</div>`).join('')}</div>
-       <p class="muted" style="font-size:12px">Bars show the chance of rain each hour.</p></div>
-     <div class="sec"><h3>Across London now</h3></div>
-     <p class="sec muted">Turn on the Temperature chip to see readings for ${PLACES.length} areas on the map, and Rain map to see rain over the last 2 hours and the next 2.</p>`, 'weather');
+       <div class="hours muted">${hrs.map(x => `<div>${x.t}</div>`).join('')}</div>
+       <p class="muted" style="font-size:13px">Bars show the chance of rain each hour. Turn on Rain map and Temperature in the filter bar to see them on the map.</p></div>`, 'weather');
 }
-$('#wx').onclick = () => panelView === 'weather' ? $('#pclose').onclick() : showWeather();
+$('#wx').onclick = () => { if (panelView === 'weather') return $('#pclose').onclick(); forecast ? showWeather() : loadWeather().then(showWeather); };
 
-// ---------- Connection check: shows exactly what this browser can load ----------
-function tryImg(url){
-  return new Promise(res => {
-    const i = new Image(), t0 = performance.now();
-    const to = setTimeout(() => res('timed out after 8 s'), 8000);
-    i.onload = () => { clearTimeout(to); res(i.naturalWidth ? 'ok ' + Math.round(performance.now() - t0) + ' ms' : 'empty image'); };
-    i.onerror = () => { clearTimeout(to); res('blocked or failed'); };
-    i.src = url + (url.includes('?') ? '&' : '?') + 'chk=' + Date.now();
-  });
-}
-async function tryFetch(url){
-  try { const r = url.startsWith(TFL) ? {ok:true, json:null} : null; if (r) { await getJSON(url); return 'ok'; } }
-  catch (e) { return 'failed (' + e.message + ')'; }
-  try { const r = await fetch(url); return r.ok ? 'ok' : 'HTTP ' + r.status; } catch (e) { return 'blocked or failed (' + e.message + ')'; }
-}
+// ======================================================================
+// Connection check
+// ======================================================================
+async function tryFetch(url){ try { await getJSON(url); return 'ok'; } catch (e) { return 'failed (' + e.message + ')'; } }
 async function runCheck(){
-  clearInterval(arrivalsTimer);
   const rows = [
     ['Map library (Leaflet)', async () => window.L ? 'ok ' + L.version : 'not loaded'],
-    ['Leaflet styles', async () => getComputedStyle(document.querySelector('.leaflet-pane') || document.body).position === 'absolute' ? 'ok' : 'not loaded'],
-    ['TfL live data', () => tryFetch(TFL + '/Line/victoria/Status')],
-    ['Weather (Open-Meteo)', () => tryFetch('https://api.open-meteo.com/v1/forecast?latitude=51.5&longitude=-0.12&current=temperature_2m')],
-        ['Map tiles: CARTO', () => tryImg('https://a.basemaps.cartocdn.com/rastertiles/voyager/13/4093/2723.png')],
-    ['Map tiles: Esri', () => tryImg('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/13/2723/4093')],
-    ['Map tiles: OpenStreetMap', () => tryImg('https://tile.openstreetmap.org/13/4093/2723.png')],
-    ['Any outside image (Wikipedia)', () => tryImg('https://upload.wikimedia.org/wikipedia/commons/thumb/6/67/London_Skyline_%28125508655%29.jpeg/40px-London_Skyline_%28125508655%29.jpeg')]
+    ['Station font', async () => (await document.fonts.load('12px "Hammersmith One"')).length ? 'ok' : 'using fallback font'],
+    ['TfL line status', () => tryFetch(TFL + '/Line/victoria/Status')],
+    ['TfL live arrivals', () => tryFetch(TFL + '/Line/victoria/Arrivals')],
+    ['Weather (Open-Meteo)', () => tryFetch('https://api.open-meteo.com/v1/forecast?latitude=51.5&longitude=-0.12&current=temperature_2m')]
   ];
-  const where = `Opened at: ${location.protocol === 'file:' ? 'a file on this device' : location.host}${window.top !== window ? ', inside another page or app viewer' : ''}`;
-  openPanel('Connection check', where, `<div id="chk">${rows.map(([n]) => `<div class="row"><span class="m">${esc(n)}</span><span class="t muted">checking…</span></div>`).join('')}</div>
-    <form class="sec" id="keyf"><h3>TfL API key (optional)</h3>
-      <p class="muted" style="margin:0 0 8px">Only needed if TfL says a key is required. Get a free one at api-portal.tfl.gov.uk, then paste the primary key here. It is saved only in this browser.</p>
-      <div style="display:flex;gap:8px"><input id="tkey" type="password" autocomplete="off" placeholder="Paste TfL key" style="flex:1;height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px;background:none">
-      <button class="tbtn">Save</button></div></form>
-    <p class="sec muted">Send a screenshot of this list to whoever is helping you fix the map.</p>`, 'check');
+  openPanel('Connection check', `Opened at: ${location.protocol === 'file:' ? 'a file on this device' : location.host}${window.top !== window ? ', inside another page or app viewer' : ''}`,
+    `<div id="chk">${rows.map(([n]) => `<div class="row"><span class="m">${esc(n)}</span><span class="t muted">checking…</span></div>`).join('')}</div>
+     <form class="sec" id="keyf"><h3>TfL API key (optional)</h3>
+       <p class="muted" style="margin:0 0 8px">Only needed if TfL says a key is required. Get a free one at api-portal.tfl.gov.uk and paste the primary key here. It is saved only in this browser.</p>
+       <div style="display:flex;gap:8px"><input id="tkey" type="password" autocomplete="off" placeholder="Paste TfL key" style="flex:1;height:40px;border:1px solid var(--line);border-radius:3px;padding:0 10px;font-size:16px;background:none"><button class="tbtn">Save</button></div></form>`, 'check');
   $('#keyf').onsubmit = e => { e.preventDefault(); const v = $('#tkey').value.trim(); try { v ? localStorage.setItem(TFL_KEY, v) : localStorage.removeItem(TFL_KEY); } catch {} toast(v ? 'TfL key saved, reloading…' : 'TfL key removed'); setTimeout(() => location.reload(), 800); };
   const cells = [...document.querySelectorAll('#chk .t')];
   await Promise.all(rows.map(async ([, fn], i) => {
     const r = await fn().catch(e => 'error: ' + e.message);
-    cells[i].textContent = r;
-    cells[i].className = 't st ' + (r.startsWith('ok') ? 'ok' : 'bad');
+    cells[i].textContent = r; cells[i].className = 't st ' + (r.startsWith('ok') ? 'ok' : 'bad');
   }));
 }
 
-// ---------- Boot ----------
-(async () => {
-  renderChips();
-  progress(.1);
-  loadRadar();
-  loadWeather();
-  const st = await loadStatus();
-  progress(.3);
-  if (!st.length) { progress(1); return; }
-  const routes = await loadRoutes(st.map(x => ({id:x.id})));
-  for (const [id, r] of Object.entries(routes)){
-    const l = lines[id]; if (!l) continue;
-    l.paths = r.paths;
-    for (const sp of r.stops) addStation(sp, id);
-    drawLine(l);
-  }
+// ======================================================================
+// Start
+// ======================================================================
+let loadedIds = new Set();
+async function ensureNetwork(){
+  const want = Object.values(lines).filter(l => l.id && prefs.modes[l.mode] && !loadedIds.has(l.id)).map(l => l.id);
+  if (!want.length) return;
+  progress(.2);
+  const data = await loadNetwork(want);
+  want.forEach(id => loadedIds.add(id));
+  buildNetwork(data);
   progress(1);
-  refreshLayers();
+  layout(); draw();
+}
+
+(async () => {
+  renderChips(); updateLive(); layout();
+  if (prefs.radar) loadRadar();
+  loadWeather();
+  document.fonts?.load('14px "Hammersmith One"').then(() => { layout(); draw(); });
+  progress(.1);
+  const st = await loadStatus();
+  if (!st.length) { progress(1); $('#tupd').textContent = 'TfL unavailable'; return; }
+  await ensureNetwork();
+  if (!netReady) { progress(1); toast('Couldn’t load the network from TfL'); return; }
+  requestAnimationFrame(tick);
+  await loadTrains();
+  setInterval(loadTrains, 30000);
   setInterval(loadStatus, 60000);
-  setInterval(loadRadar, 15 * 60000);
+  setInterval(() => prefs.radar && loadRadar(), 15 * 60000);
   setInterval(loadWeather, 10 * 60000);
 })();
 }
