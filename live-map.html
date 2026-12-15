@@ -1107,57 +1107,116 @@ async function showStation(key){
   arrivalsTimer = setInterval(() => panelView === 'station' ? load() : clearInterval(arrivalsTimer), 30000);
 }
 
-// Side view of the driving car, always drawn at the same scale (12 px per metre)
-// so a small deep-tube car really looks smaller than a main-line one.
+// The front of the leading carriage, seen from just ahead and to the side, at the same scale
+// for every train (22 px per metre). The cab nose is shaped for each fleet; the rest of the car fades out.
+// Cab shapes, in metres: how far the roof line, windscreen top, windscreen bottom and lower nose sit
+// back from the most forward point, plus roof corner radius and whether the cab has a side door.
+const CAB_SHAPES = {
+  s1972:{top:.18, wt:.12, wb:.05, chin:.06, roofR:1.0, cabDoor:true, ws:[.5, .86]},
+  s1973:{top:.18, wt:.12, wb:.05, chin:.06, roofR:1.0, cabDoor:true, ws:[.46, .88]},
+  s1992:{top:.4, wt:.3, wb:.06, chin:.08, roofR:.95, cabDoor:true, ws:[.47, .86]},
+  s1992w:{top:.4, wt:.3, wb:.06, chin:.08, roofR:.95, cabDoor:true, ws:[.47, .86]},
+  s1995:{top:.85, wt:.6, wb:.12, chin:.32, roofR:.9, cabDoor:true, ws:[.48, .86]},
+  s1996:{top:.85, wt:.6, wb:.12, chin:.32, roofR:.9, cabDoor:true, ws:[.48, .86]},
+  s2009:{top:.95, wt:.72, wb:.16, chin:.18, roofR:.85, cabDoor:true, ws:[.46, .87]},
+  s7:{top:1.05, wt:.85, wb:.2, chin:.22, roofR:.35, cabDoor:true, ws:[.45, .86]},
+  s8:{top:1.05, wt:.85, wb:.2, chin:.22, roofR:.35, cabDoor:true, ws:[.45, .86]},
+  c345:{top:2.0, wt:1.55, wb:.45, chin:.35, roofR:.5, cabDoor:true, ws:[.5, .88]},
+  c710:{top:2.0, wt:1.55, wb:.45, chin:.35, roofR:.5, cabDoor:true, ws:[.5, .88]},
+  c378:{top:1.35, wt:1.05, wb:.3, chin:.45, roofR:.5, cabDoor:true, ws:[.5, .87]},
+  dlr:{top:1.05, wt:.8, wb:.18, chin:.4, roofR:.6, cabDoor:false, ws:[.42, .88]},
+  tram:{top:.95, wt:.7, wb:.12, chin:.35, roofR:.5, cabDoor:false, ws:[.38, .9]}
+};
 let svgN = 0;
 function stockSVG(st){
-  const S = 12, pad = 10, railY = 64, Wd = Math.round(23.5 * S + pad * 2), id = 'sc' + (++svgN);
-  const L = st.carL * S, x0 = pad, x1 = pad + L;
-  const top = railY - st.carH * S, bot = railY - .55 * S;
-  const roofR = ({deep:1.0, sub:.35, main:.55, light:.5, tram:.45}[st.shape] ?? .5) * S;
-  const rake = ({flat:.25, round:.7, slope:1.3}[st.nose] ?? .5) * (st.shape === 'main' ? 1.3 : 1) * S;
-  const H = bot - top;
-  // outline: inner end on the left, cab on the right with the nose raked back
-  const body = `M${x0} ${bot} L${x0} ${top + roofR} Q${x0} ${top} ${x0 + roofR} ${top} L${x1 - rake - roofR} ${top}
-    Q${x1 - rake * .55} ${top} ${x1 - rake * .35} ${top + H * .3} L${x1} ${bot - H * .18} Q${x1} ${bot} ${x1 - 3} ${bot} Z`;
-  let s = `<svg viewBox="0 0 ${Wd} 96" role="img" aria-label="Side view of a ${esc(st.name)} driving car, drawn to scale">
-    <defs><clipPath id="${id}"><path d="${body}"/></clipPath>
-      <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient></defs>
-    <rect x="0" y="${railY}" width="${Wd}" height="2" fill="#80868b"/>`;
-  // bogies and wheels
-  for (const f of [.17, .83]){
-    const bx = x0 + L * f;
-    s += `<rect x="${bx - 1.3 * S}" y="${bot - 1}" width="${2.6 * S}" height="${.38 * S}" rx="2" fill="#3c4043"/>`;
-    for (const o of [-.95, .95]) s += `<circle cx="${bx + o * S}" cy="${railY - .4 * S}" r="${.4 * S}" fill="#202124" stroke="#5f6368"/>`;
+  const key = Object.keys(STOCK_TYPES).find(k => STOCK_TYPES[k] === st), cs = CAB_SHAPES[key] || CAB_SHAPES.s7;
+  const S = 22, Wd = 360, Hd = 132, railY = 112, id = 'sc' + (++svgN);
+  const ox = .4 * st.carW * S, oy = -.17 * st.carW * S;             // depth of the front face as seen at an angle
+  const x1 = Wd - ox - 8, top = railY - st.carH * S, bot = railY - .78 * S, H = bot - top;
+  const yAt = f => bot - H * f, f2 = n => n.toFixed(1);
+  // smooth nose profile through key points (Catmull-Rom), sampled into a polyline
+  const key5 = [[x1 - (cs.top + cs.roofR * .6) * S, top], [x1 - cs.top * S, top + H * .015], [x1 - cs.wt * S, yAt(cs.ws[1])],
+                [x1 - cs.wb * S, yAt(cs.ws[0])], [x1, yAt(.3)], [x1 - cs.chin * S, bot]];
+  const prof = [];
+  for (let i = 0; i < key5.length - 1; i++){
+    const p0 = key5[Math.max(0, i - 1)], p1 = key5[i], p2 = key5[i + 1], p3 = key5[Math.min(key5.length - 1, i + 2)];
+    for (let t = 0; t < 1; t += .1){
+      const t2 = t * t, t3 = t2 * t, c = (a, b, c2, d) => .5 * (2 * b + (-a + c2) * t + (2 * a - 5 * b + 4 * c2 - d) * t2 + (-a + 3 * b - 3 * c2 + d) * t3);
+      prof.push([c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1])]);
+    }
   }
-  s += `<g clip-path="url(#${id})"><rect x="0" y="0" width="${Wd}" height="${railY}" fill="${st.body}"/>`;
-  s += `<rect x="0" y="${bot - .55 * S}" width="${Wd}" height="${.55 * S}" fill="${st.skirt}"/>`;
-  if (st.shape !== 'deep') s += `<rect x="0" y="${top}" width="${Wd}" height="${.28 * S}" fill="${st.roof}"/>`;
-  // windows and doors along the saloon
-  const cabL = 2.4 * S, sx0 = x0 + .6 * S, sx1 = x1 - cabL, winY = top + H * .26, winH = H * .3, dw = st.doorW * S;
-  s += `<rect x="${sx0}" y="${winY}" width="${sx1 - sx0 - .4 * S}" height="${winH}" rx="3" fill="${st.glass}"/>`;
+  prof.push(key5[key5.length - 1]);
+  const pl = (a, dx = 0, dy = 0) => a.map(p => f2(p[0] + dx) + ',' + f2(p[1] + dy)).join(' ');
+  const band = (f0, f1) => prof.filter(p => p[1] <= yAt(f0) + .01 && p[1] >= yAt(f1) - .01);
+  // the front face between two heights, across a fraction of the width
+  const face = (f0, f1, t0 = 0, t1 = 1) => { const b = band(f0, f1); return b.length < 2 ? '' : pl(b, ox * t0, oy * t0) + ' ' + pl(b.slice().reverse(), ox * t1, oy * t1); };
+  const sidePath = `0,${top} ${pl(prof)} 0,${bot}`;
+  const dark = st.cab, isMain = st.shape === 'main';
+  let s = `<svg class="stockfront" viewBox="0 0 ${Wd} ${Hd}" role="img" aria-label="Front of a ${esc(st.name)} train, drawn to scale">
+  <defs>
+    <linearGradient id="${id}f" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity="1"/></linearGradient>
+    <mask id="${id}m"><rect width="${Wd}" height="${Hd}" fill="url(#${id}f)"/></mask>
+    <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>
+    <linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a5566"/><stop offset=".45" stop-color="${st.glass}"/><stop offset="1" stop-color="#0b0f16"/></linearGradient>
+    <linearGradient id="${id}r" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${st.roof}"/><stop offset="1" stop-color="#e4e7ea"/></linearGradient>
+    <clipPath id="${id}c"><polygon points="${sidePath}"/></clipPath>
+  </defs>
+  <g mask="url(#${id}m)">
+  <rect x="0" y="${railY}" width="${Wd}" height="2.5" fill="#80868b"/><rect x="0" y="${railY + 2.5}" width="${Wd}" height="5" fill="#dadce0"/>`;
+  // underframe and bogie
+  const bc = x1 - (isMain ? 3.3 : 2.7) * S, wb2 = (isMain ? 1.3 : 1.05) * S, wr = .42 * S;
+  s += `<rect x="0" y="${bot}" width="${bc - wb2 - wr - 4}" height="${.42 * S}" fill="#3c4043"/>`;
+  s += `<rect x="${bc - wb2 - 2}" y="${bot + 2}" width="${wb2 * 2 + 4}" height="${.35 * S}" rx="3" fill="#202124"/>`;
+  for (const o of [-wb2, wb2]) s += `<circle cx="${f2(bc + o)}" cy="${f2(railY - wr)}" r="${f2(wr)}" fill="#2b2d31" stroke="#5f6368" stroke-width="1.2"/><circle cx="${f2(bc + o)}" cy="${f2(railY - wr)}" r="${f2(wr * .35)}" fill="#9aa0a6"/>`;
+  s += `<rect x="${f2(x1 - cs.chin * S - 4)}" y="${f2(bot + 1)}" width="${f2(cs.chin * S + 12)}" height="${f2(.3 * S)}" rx="2" fill="#3c4043"/>`;   // coupler
+  // roof, seen from slightly above
+  s += `<polygon points="0,${top} ${f2(key5[1][0])},${f2(key5[1][1])} ${f2(key5[1][0] + ox)},${f2(key5[1][1] + oy)} ${ox},${f2(top + oy)}" fill="url(#${id}r)" stroke="rgba(0,0,0,.25)" stroke-width=".6"/>`;
+  if (st.ac) for (const ax of [x1 - 7.5 * S, x1 - 14 * S]) s += `<polygon points="${f2(ax)},${f2(top + oy * .2)} ${f2(ax + 2.6 * S)},${f2(top + oy * .2)} ${f2(ax + 2.6 * S + ox * .55)},${f2(top + oy * .75)} ${f2(ax + ox * .55)},${f2(top + oy * .75)}" fill="#9aa0a6" stroke="rgba(0,0,0,.25)" stroke-width=".6"/>`;
+  // front face: cab colour, then the yellow warning panel, windscreen, destination blind and lights
+  s += `<polygon points="${face(0, 1.01)}" fill="${dark}" stroke="rgba(0,0,0,.35)" stroke-width=".7"/>`;
+  s += `<polygon points="${face(.55, 1.01)}" fill="rgba(255,255,255,.12)"/>`;
+  if (st.warn) s += `<polygon points="${face(.02, cs.ws[0] - .06, .03, .97)}" fill="${st.warn}"/>`;
+  if (st.shape === 'deep' || st.shape === 'sub') s += `<polygon points="${face(.02, .16, 0, 1)}" fill="${st.skirt}"/>`;
+  s += `<polygon points="${face(cs.ws[0], cs.ws[1], .06, .94)}" fill="url(#${id}g)"/>`;
+  s += `<polygon points="${face(cs.ws[1] - .1, cs.ws[1] - .02, .25, .75)}" fill="#111"/><polygon points="${face(cs.ws[1] - .075, cs.ws[1] - .045, .3, .66)}" fill="#ffb000"/>`;
+  if (st.shape === 'deep' || st.shape === 'sub') s += `<polygon points="${face(cs.ws[0] + .02, cs.ws[1] - .12, .47, .53)}" fill="rgba(0,0,0,.45)"/>`;   // centre pillar / detrainment door
+  const lampY = yAt(cs.ws[0] * .5), lp = prof.reduce((a, p) => Math.abs(p[1] - lampY) < Math.abs(a[1] - lampY) ? p : a);
+  for (const t of [.14, .86]){
+    const lx = lp[0] + ox * t, ly = lp[1] + oy * t;
+    s += `<ellipse cx="${f2(lx)}" cy="${f2(ly)}" rx="${f2(.17 * S)}" ry="${f2(.12 * S)}" fill="#fffbe6" stroke="#5f6368" stroke-width=".6"/><ellipse cx="${f2(lx)}" cy="${f2(ly)}" rx="${f2(.3 * S)}" ry="${f2(.2 * S)}" fill="#fff6c0" opacity=".35"/>`;
+  }
+  // near side of the carriage
+  s += `<polygon points="${sidePath}" fill="${st.body}"/><g clip-path="url(#${id}c)">`;
+  s += `<rect x="0" y="${f2(bot - .5 * S)}" width="${Wd}" height="${f2(.5 * S)}" fill="${st.skirt}"/>`;
+  if (st.shape !== 'deep') s += `<rect x="0" y="${top}" width="${Wd}" height="${f2(.22 * S)}" fill="${st.roof}"/>`;
+  const cabL = (isMain ? 2.7 : st.shape === 'tram' ? 1.6 : 2.2) * S, winT = yAt(cs.ws[1] - .02), winB = yAt(cs.ws[0] + .04);
+  // cab: front colour wraps round the side, side window and driver's door
+  s += `<polygon points="${f2(x1 - cs.top * S - .5 * S)},${top} ${pl(prof)} ${f2(x1 - cs.chin * S - .5 * S)},${bot}" fill="${dark}"/>`;
+  if (st.warn) s += `<polygon points="${f2(x1 - cs.chin * S - .8 * S)},${f2(yAt(cs.ws[0] - .06))} ${f2(x1 - cs.wb * S + 1)},${f2(yAt(cs.ws[0] - .06))} ${f2(x1)},${f2(yAt(.3))} ${f2(x1 - cs.chin * S)},${bot} ${f2(x1 - cs.chin * S - .8 * S)},${bot}" fill="${st.warn}"/>`;
+  s += `<polygon points="${f2(x1 - cs.wt * S - .25 * S)},${f2(winT)} ${f2(x1 - cs.wb * S - .2 * S)},${f2(winB)} ${f2(x1 - cabL + .9 * S)},${f2(winB)} ${f2(x1 - cabL + .9 * S)},${f2(winT)}" fill="url(#${id}g)"/>`;
+  if (cs.cabDoor){
+    const dx0 = x1 - cabL + .05 * S, dx1 = dx0 + .7 * S;
+    s += `<rect x="${f2(dx0)}" y="${f2(top + H * .1)}" width="${f2(dx1 - dx0)}" height="${f2(bot - top - H * .16)}" rx="2" fill="none" stroke="rgba(0,0,0,.4)" stroke-width=".9"/>`;
+    s += `<rect x="${f2(dx0 + 3)}" y="${f2(winT)}" width="${f2(dx1 - dx0 - 6)}" height="${f2(winB - winT)}" rx="2" fill="url(#${id}g)"/>`;
+  }
+  // saloon: windows, then passenger doors at their real spacing
+  const sx1 = x1 - cabL, sx0 = sx1 - (st.carL - cabL / S) * S, dw = st.doorW * S;
+  s += `<rect x="0" y="${f2(winT)}" width="${f2(sx1 - .3 * S)}" height="${f2(winB - winT)}" rx="3" fill="url(#${id}g)"/>`;
+  for (let x = sx1 - 1.6 * S; x > 0; x -= 1.6 * S) s += `<rect x="${f2(x)}" y="${f2(winT)}" width="${f2(.16 * S)}" height="${f2(winB - winT)}" fill="${st.body}"/>`;
   for (let d = 0; d < st.dps; d++){
-    const cxp = sx0 + (sx1 - sx0) * (d + .5) / st.dps, dt = top + H * (st.shape === 'deep' ? .14 : .1);
-    s += `<rect x="${cxp - dw / 2 - 1.5}" y="${dt - 1}" width="${dw + 3}" height="${bot - dt + 1}" fill="${st.body}"/>`;
-    s += `<rect x="${cxp - dw / 2}" y="${dt}" width="${dw}" height="${bot - dt - .3 * S}" rx="1.5" fill="${st.doors}"/>`;
-    s += `<rect x="${cxp - dw / 2 + 2}" y="${winY}" width="${dw / 2 - 3}" height="${winH * 1.15}" rx="1.5" fill="${st.glass}"/>`;
-    s += `<rect x="${cxp + 1}" y="${winY}" width="${dw / 2 - 3}" height="${winH * 1.15}" rx="1.5" fill="${st.glass}"/>`;
-    s += `<line x1="${cxp}" y1="${dt}" x2="${cxp}" y2="${bot - .3 * S}" stroke="rgba(0,0,0,.35)" stroke-width=".8"/>`;
+    const c = sx0 + (sx1 - sx0) * (d + .5) / st.dps; if (c + dw < 0) continue;
+    const dt = top + H * (st.shape === 'deep' ? .12 : .08), db = bot - .12 * S;
+    s += `<rect x="${f2(c - dw / 2 - .12 * S)}" y="${f2(dt - 1)}" width="${f2(dw + .24 * S)}" height="${f2(db - dt + 2)}" fill="${st.body}"/>`;
+    s += `<rect x="${f2(c - dw / 2)}" y="${f2(dt)}" width="${f2(dw)}" height="${f2(db - dt)}" rx="2" fill="${st.doors}"/>`;
+    for (const sg of [-1, 1]) s += `<rect x="${f2(sg < 0 ? c - dw / 2 + .12 * S : c + .08 * S)}" y="${f2(winT)}" width="${f2(dw / 2 - .2 * S)}" height="${f2((winB - winT) * 1.25)}" rx="2" fill="url(#${id}g)"/>`;
+    s += `<line x1="${f2(c)}" y1="${f2(dt)}" x2="${f2(c)}" y2="${f2(db)}" stroke="rgba(0,0,0,.45)" stroke-width="1"/>`;
   }
-  // cab: front colour, raked windscreen, yellow warning panel, headlight
-  s += `<rect x="${x1 - cabL}" y="0" width="${cabL + 4}" height="${railY}" fill="${st.cab}"/>`;
-  s += `<rect x="${x1 - cabL - .15 * S}" y="${top}" width="${.3 * S}" height="${H}" fill="rgba(0,0,0,.25)"/>`;
-  s += `<path d="M${x1 - cabL + .5 * S} ${winY} L${x1 - rake * .55} ${winY} L${x1 - rake * .2} ${winY + winH * 1.1} L${x1 - cabL + .5 * S} ${winY + winH * 1.1} Z" fill="${st.glass}"/>`;
-  if (st.warn) s += `<rect x="${x1 - .9 * S}" y="${top + H * .55}" width="${S}" height="${H * .3}" fill="${st.warn}"/>`;
-  s += `<rect x="0" y="0" width="${Wd}" height="${railY}" fill="url(#${id}g)"/></g>`;
-  s += `<circle cx="${x1 - .35 * S}" cy="${bot - H * .14}" r="2.6" fill="#fffbe6" stroke="#9aa0a6" stroke-width=".5"/>`;
-  s += `<path d="${body}" fill="none" stroke="#3c4043" stroke-width="1"/>`;
-  // inner end gangway
-  s += `<rect x="${x0 - (st.walk ? 6 : 3)}" y="${top + H * .12}" width="${st.walk ? 6 : 3}" height="${H * .76}" rx="1" fill="#3c4043"/>`;
-  // scale bar
-  s += `<g font-size="9" fill="#5f6368"><rect x="${pad}" y="80" width="${10 * S}" height="3" fill="#5f6368"/><rect x="${pad + 5 * S}" y="80" width="${5 * S}" height="3" fill="#bdc1c6"/>
-    <text x="${pad}" y="93">0</text><text x="${pad + 10 * S - 12}" y="93">10 m</text>
-    <text x="${Wd - pad}" y="93" text-anchor="end">${st.carL} m × ${st.carH} m high</text></g>`;
+  s += `<rect x="0" y="0" width="${Wd}" height="${railY}" fill="url(#${id}s)"/></g>`;
+  s += `<polygon points="${sidePath}" fill="none" stroke="#3c4043" stroke-width="1"/>`;
+  s += `<line x1="${f2(key5[1][0])}" y1="${f2(key5[1][1])}" x2="${f2(key5[1][0] + ox)}" y2="${f2(key5[1][1] + oy)}" stroke="rgba(0,0,0,.35)" stroke-width=".7"/>`;
+  s += `<polyline points="${pl(prof, ox, oy)}" fill="none" stroke="rgba(0,0,0,.35)" stroke-width=".7"/>`;
+  s += `</g><g font-size="9" fill="#5f6368"><rect x="${Wd - 8 - 2 * S}" y="${railY + 10}" width="${2 * S}" height="2.5" fill="#5f6368"/><text x="${Wd - 12 - 2 * S}" y="${railY + 14}" text-anchor="end">2 m</text>
+    <text x="8" y="12">${st.carH} m tall · ${st.carW} m wide</text></g>`;
   return s + '</svg>';
 }
 // The whole train's length on a fixed scale (about 1.35 px per metre) with 25 m ticks
@@ -1176,7 +1235,7 @@ function lengthSVG(st){
     s += `<rect x="${x}" y="13" width="${wv}" height="3" fill="${st.skirt}"/>`;
   }
   const xe = pad + st.len * S;
-  s += `<rect x="${xe - 3}" y="6" width="3" height="10" fill="${st.cab}"/><text x="${Math.min(xe + 4, Wd - 40)}" y="14" font-size="9" fill="#202124">${st.len} m</text>`;
+  s += `<rect x="${xe - 3}" y="6" width="3" height="10" fill="${st.cab}"/><text x="${Math.min(xe + 6, Wd - 40)}" y="14" font-size="9" fill="#202124">${st.len} m</text>`;
   return s + '</svg>';
 }
 function stockCard(l){
@@ -1190,7 +1249,7 @@ function stockCard(l){
       <dt>Doors</dt><dd>${st.dps} per side on each ${st.shape === 'tram' || st.shape === 'light' ? 'section' : 'car'}</dd>
       <dt>Gangways</dt><dd>${st.walk ? 'Walk-through' : st.artic ? 'Articulated' : 'Separate cars'}</dd><dt>Type</dt><dd>${esc(shape)}</dd></dl>
     <div class="swatches">${[['Body', st.body], ['Doors', st.doors], ['Lower band', st.skirt], ['Cab', st.cab]].map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>
-    <p class="muted" style="margin:8px 0 0;font-size:12px">Drawings use the same scale for every train. Sizes are approximate. On the map, train lengths are always to scale; widths are exaggerated below zoom 18 so trains stay visible.</p>
+    <p class="muted" style="margin:8px 0 0;font-size:12px">The front view and length bar use the same scale for every train. Sizes are approximate. On the map, train lengths are always to scale; widths are exaggerated below zoom 18 so trains stay visible.</p>
     ${st.note ? `<p class="muted" style="margin:6px 0 0;font-size:13px">${esc(st.note)}</p>` : ''}</div>`;
 }
 
